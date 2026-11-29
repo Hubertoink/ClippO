@@ -1372,6 +1372,12 @@ footer {
   margin-inline: auto;
 }
 :root[data-native="true"] .has-screenshot-fan .widget { z-index: 1; }
+/* WebView2 may present its previous frame when Windows moves the shrinking
+   fan window. Paint the new view only once the panel fits its final viewport. */
+:root[data-native="true"] .folding-fan .preferences { visibility: hidden; }
+@media (min-width: 471px) {
+  :root[data-native="true"] .dock-expanded .preferences { visibility: hidden; }
+}
 .screenshot-fan { position: absolute; inset: 0; pointer-events: none; }
 .fan-wing {
   position: absolute;
