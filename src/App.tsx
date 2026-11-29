@@ -151,8 +151,7 @@ export default function App() {
   const updates = useUpdateCheck(native && !pacmanBuild);
   const updateVisible = !!updates.update;
   const [dockOpen, setDockOpen] = useState(false);
-  const [foldingFan, setFoldingFan] = useState(false);
-  const openDock = () => { setFoldingFan(false); setDockOpen(true); };
+  const openDock = () => setDockOpen(true);
   const [quietJob, setQuietJob] = useState(false);
   const [captureResult, setCaptureResult] = useState<ResultFile | null>(null);
   const docked = native && s.teardrop;
@@ -160,18 +159,26 @@ export default function App() {
   const outgoingDrag = useRef(false);
   const [draggedScreenshot, setDraggedScreenshot] = useState<number | null>(null);
   const fanEnabled = docked && s.screenshotFan;
-  const fanCount = fanEnabled && dockOpen && !preferences && !shortcuts && !edit ? screenshots.length : 0;
-  const collapsed = docked && !(dockOpen || drag || (busy && !quietJob) || preferences || edit || shortcuts);
+  const osReduced = useReducedMotion(),
+    off = !!osReduced || s.motion === "Off";
+  const handleSized = useSyncExternalStore(subscribeHandleViewport, isHandleViewport);
+  const fanOpen = fanEnabled && dockOpen && !preferences && !shortcuts && !edit && screenshots.length > 0;
+  const [retainFan, setRetainFan] = useState(false);
+  const foldingFan = retainFan && !fanOpen && fanEnabled && !off && !handleSized && screenshots.length > 0;
+  const fanCount = fanOpen || foldingFan ? screenshots.length : 0;
+  const collapsed = docked && !(dockOpen || foldingFan || drag || (busy && !quietJob) || preferences || edit || shortcuts);
   const wideHandle = collapsed && !!(captureResult || detected);
   const [closingHandle, setClosingHandle] = useState(false);
-  const handleSized = useSyncExternalStore(subscribeHandleViewport, isHandleViewport);
   const showHandle = docked && (collapsed || handleSized);
+  // Keep the native window wide until the cards finish folding into the panel.
+  useEffect(() => {
+    if (fanOpen || !foldingFan) setRetainFan(fanOpen && !off && !handleSized);
+  }, [fanOpen, foldingFan, off, handleSized]);
   const leaveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const clearLeave = () => clearTimeout(leaveTimer.current);
   const collapse = () => {
     clearLeave();
-    if (fanCount > 0 && !off) setFoldingFan(true);
-    else setDockOpen(false);
+    setDockOpen(false);
     setDrag(false);
     setPref("");
     setShortcuts(false);
@@ -192,16 +199,6 @@ export default function App() {
     noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null),
     modeBox = useRef<HTMLDivElement>(null);
-  const osReduced = useReducedMotion(),
-    off = !!osReduced || s.motion === "Off";
-  useEffect(() => {
-    if (!foldingFan) return;
-    const timer = setTimeout(() => {
-      setDockOpen(false);
-      setFoldingFan(false);
-    }, off ? 0 : s.motion === "Subtle" ? 120 : 210);
-    return () => clearTimeout(timer);
-  }, [foldingFan, off, s.motion]);
   const t = (en: string, de: string) => (s.language === "de" ? de : en);
   const set = (v: Partial<Settings>) => {
     if (v.teardrop !== undefined) setDockOpen(false);
@@ -807,7 +804,8 @@ export default function App() {
           }
         }}
       >
-        {fanCount > 0 && !showHandle && <ScreenshotFan shots={screenshots} german={s.language === "de"} dragging={draggedScreenshot} onOpen={openScreenshot} onDrag={dragScreenshot} />}
+        {fanCount > 0 && !showHandle && <ScreenshotFan shots={screenshots} german={s.language === "de"} dragging={draggedScreenshot}
+          folding={foldingFan} onFolded={() => setRetainFan(false)} onOpen={openScreenshot} onDrag={dragScreenshot} />}
         <motion.article
           className={"widget " + (preferences ? "settings-open" : "")}
           initial={off ? false : { opacity: 0, y: 10, scale: 0.985 }}

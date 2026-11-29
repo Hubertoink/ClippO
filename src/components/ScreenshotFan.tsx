@@ -42,20 +42,27 @@ function liftCard(card: HTMLElement, gripX: number, gripY: number): CardDragImag
   return { png: canvas.toDataURL("image/png").split(",")[1], x: Math.round(grip.x), y: Math.round(grip.y) };
 }
 
-export function ScreenshotFan({ shots, german, dragging, onOpen, onDrag }: {
+export function ScreenshotFan({ shots, german, dragging, folding, onFolded, onOpen, onDrag }: {
   shots: Screenshot[];
   german: boolean;
   dragging: number | null;
+  folding: boolean;
+  onFolded: () => void;
   onOpen: (id: number) => void;
   onDrag: (id: number, image: CardDragImage) => void;
 }) {
   const origin = useRef<{ x: number; y: number; gripX: number; gripY: number; pointer: number } | null>(null);
+  const leftCount = Math.ceil(shots.length / 2);
   return (
-    <aside className="screenshot-fan" aria-label={german ? "Letzte Screenshots" : "Recent screenshots"}>
-      {["left", "right"].map((side, parity) => (
-        <div className={"fan-wing " + side} key={side}>
-          {shots.filter((_, i) => i % 2 === parity).map((shot, layer) => (
-            <button type="button" className="fan-card" key={shot.id}
+    <aside className="screenshot-fan" inert={folding} style={{ "--gaps": Math.max(1, leftCount - 1) } as CSSProperties}
+      aria-label={german ? "Letzte Screenshots" : "Recent screenshots"}
+      onAnimationEnd={e => { if (folding && e.animationName === "fan-close") onFolded(); }}>
+      {shots.map((shot, index) => {
+        const left = index < leftCount;
+        const layer = left ? leftCount - 1 - index : index - leftCount;
+        return (
+          <div className={"fan-wing " + (left ? "left" : "right")} key={shot.id}>
+            <button type="button" className="fan-card"
               data-lifted={dragging === shot.id || undefined}
               style={{ "--layer": layer } as CSSProperties}
               title={shot.name + (german ? " · Klicken zum Öffnen, ziehen zum Einfügen" : " · Click to open, drag to insert")}
@@ -88,9 +95,9 @@ export function ScreenshotFan({ shots, german, dragging, onOpen, onDrag }: {
               }}>
               <img src={shot.thumbnail} alt={shot.name} draggable={false} />
             </button>
-          ))}
-        </div>
-      ))}
+          </div>
+        );
+      })}
     </aside>
   );
 }
