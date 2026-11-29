@@ -1050,6 +1050,7 @@ footer {
 :root[data-native="true"] .preferences {
   min-height: 0;
   overflow: auto;
+  scrollbar-gutter: stable;
   padding: 10px 13px;
 }
 :root[data-native="true"] .view-title {
@@ -1367,12 +1368,10 @@ footer {
 :root[data-native="true"] .dock-expanded .widget {
   border-radius: 0 0 16px 16px;
   transform-origin: 50% 0;
-}
-:root[data-native="true"] .has-screenshot-fan .widget {
-  z-index: 1;
   width: min(420px, 100%);
   margin-inline: auto;
 }
+:root[data-native="true"] .has-screenshot-fan .widget { z-index: 1; }
 .screenshot-fan { position: absolute; inset: 0; pointer-events: none; }
 .fan-wing {
   position: absolute;
