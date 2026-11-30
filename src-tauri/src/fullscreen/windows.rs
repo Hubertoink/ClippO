@@ -8,7 +8,8 @@ use windows_sys::Win32::{
     },
     UI::WindowsAndMessaging::{
         GetAncestor, GetClassNameW, GetClientRect, GetDesktopWindow, GetForegroundWindow,
-        GetShellWindow, GetWindowLongW, IsZoomed, WindowFromPoint, GA_ROOT, GWL_STYLE, WS_CAPTION,
+        GetShellWindow, GetWindowLongW, IsZoomed, SetWindowPos, WindowFromPoint, GA_ROOT,
+        GWL_STYLE, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, WS_CAPTION,
     },
 };
 
@@ -96,7 +97,18 @@ pub fn set_mask(window: &WebviewWindow, hidden: bool) -> bool {
         };
         // On success Windows owns the region.
         if SetWindowRgn(hwnd.0.cast(), region, 1) != 0 {
-            return true;
+            // A fullscreen browser can move above the dock in the topmost
+            // band. Restore its stacking position without taking focus.
+            return hidden
+                || SetWindowPos(
+                    hwnd.0.cast(),
+                    HWND_TOPMOST,
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE,
+                ) != 0;
         }
         if !region.is_null() {
             DeleteObject(region);

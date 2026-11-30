@@ -37,6 +37,10 @@ def exercise_fullscreen(playwright, pid):
                                     ctypes.c_int, ctypes.c_int, wintypes.UINT]
     gdi.CreateRectRgn.restype = wintypes.HANDLE
     user32.GetWindowRgn.argtypes = [wintypes.HWND, wintypes.HANDLE]
+    user32.WindowFromPoint.argtypes = [wintypes.POINT]
+    user32.WindowFromPoint.restype = wintypes.HWND
+    user32.GetAncestor.argtypes = [wintypes.HWND, wintypes.UINT]
+    user32.GetAncestor.restype = wintypes.HWND
     gdi.DeleteObject.argtypes = [wintypes.HANDLE]
     def find_window(pid, class_name=None, title=None):
         hwnd = None
@@ -54,9 +58,15 @@ def exercise_fullscreen(playwright, pid):
     def expect_mask(hidden):
         for _ in range(60):
             if (user32.GetWindowRgn(hwnd, region) == 1) == hidden:  # NULLREGION
-                return
+                if hidden:
+                    return
+                rect = wintypes.RECT()
+                assert user32.GetWindowRect(hwnd, ctypes.byref(rect))
+                point = wintypes.POINT((rect.left + rect.right) // 2, rect.top + 4)
+                if user32.GetAncestor(user32.WindowFromPoint(point), 2) == hwnd:  # GA_ROOT
+                    return
             time.sleep(.1)
-        raise AssertionError(f"Expected fullscreen mask to be {hidden}")
+        raise AssertionError("Expected a masked drop" if hidden else "Expected a reachable drop")
 
     browser = playwright.chromium.launch(channel="msedge", headless=False)
     try:
