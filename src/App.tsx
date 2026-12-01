@@ -165,7 +165,9 @@ export default function App() {
   const fanOpen = fanEnabled && dockOpen && !preferences && !shortcuts && !edit && screenshots.length > 0;
   const [retainFan, setRetainFan] = useState(false);
   const foldingFan = retainFan && !fanOpen && fanEnabled && !off && !handleSized && screenshots.length > 0;
-  const fanCount = fanOpen || foldingFan ? screenshots.length : 0;
+  // Keep the expanded window anchored while navigating. Moving a transparent
+  // WebView2 window after the cards fold can briefly replay its old surface.
+  const layoutFanCount = fanEnabled && (dockOpen || foldingFan) ? screenshots.length : 0;
   const collapsed = docked && !(dockOpen || foldingFan || drag || (busy && !quietJob) || preferences || edit || shortcuts);
   const wideHandle = collapsed && !!(captureResult || detected);
   const [closingHandle, setClosingHandle] = useState(false);
@@ -287,7 +289,7 @@ export default function App() {
   }, [updateVisible]);
   useEffect(() => {
     if (!native) return;
-    const layout = () => void invoke("layout_widget", { docked, collapsed, wideHandle: wideWindow, height, fanCount }).catch(caught);
+    const layout = () => void invoke("layout_widget", { docked, collapsed, wideHandle: wideWindow, height, fanCount: layoutFanCount }).catch(caught);
     if (docked && !collapsed && isHandleViewport() && !document.hidden) {
       // Present the transparent frame before moving the small WebView to the
       // panel's left edge. Its compositor can reuse the last frame on resize.
@@ -295,7 +297,7 @@ export default function App() {
       return () => cancelAnimationFrame(frame);
     }
     layout();
-  }, [docked, collapsed, wideWindow, height, fanCount]);
+  }, [docked, collapsed, wideWindow, height, layoutFanCount]);
   useEffect(() => {
     if (!modeMenu) return;
     const outside = (e: PointerEvent) => {
@@ -746,7 +748,7 @@ export default function App() {
         className={
           "desktop " + (s.compact ? "compact " : "") + (off ? "no-motion " : "") +
           (docked ? (showHandle ? "dock-resting" : "dock-expanded") : "") +
-          (fanCount && !showHandle ? " has-screenshot-fan" : "") +
+          (layoutFanCount && !showHandle ? " has-screenshot-fan" : "") +
           (foldingFan ? " folding-fan" : "") +
           (s.motion === "Subtle" ? " subtle-motion" : "")
         }
@@ -804,7 +806,7 @@ export default function App() {
           }
         }}
       >
-        {fanCount > 0 && !showHandle && <ScreenshotFan shots={screenshots} german={s.language === "de"} dragging={draggedScreenshot}
+        {(fanOpen || foldingFan) && !showHandle && <ScreenshotFan shots={screenshots} german={s.language === "de"} dragging={draggedScreenshot}
           folding={foldingFan} onFolded={() => setRetainFan(false)} onOpen={openScreenshot} onDrag={dragScreenshot} />}
         <motion.article
           className={"widget " + (preferences ? "settings-open" : "")}

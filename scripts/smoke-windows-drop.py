@@ -144,6 +144,49 @@ def exercise_fan_click(page):
     assert len({c["id"] for c in commands}) == 1
 
 
+def exercise_preferences_transition(page):
+    handle = page.get_by_role("button", name="Open ClippO", exact=True)
+    for motion in ("Full", "Off"):
+        page.evaluate("""motion => {
+            const settings = JSON.parse(localStorage.getItem('clippo.preferences'));
+            localStorage.setItem('clippo.preferences', JSON.stringify({...settings, motion}));
+        }""", motion)
+        page.reload()
+        handle.click()
+        shots = [{"id": i, "name": f"Capture {i}.png", "thumbnail": "/clippo.png"} for i in range(6)]
+        page.evaluate("""payload => window.__TAURI_INTERNALS__.invoke('plugin:event|emit', {
+            event: 'screenshot-fan-changed', payload
+        })""", shots)
+        cards = page.locator(".fan-card")
+        expect(cards).to_have_count(6)
+        page.wait_for_function("innerWidth > 420 || innerHeight >= 398")
+        # Sample each painted layout through the fold and the native resize.
+        outcome = page.get_by_role("button", name="Preferences", exact=True).evaluate("""button => {
+            const width = innerWidth, left = screenX, start = performance.now();
+            return new Promise(resolve => {
+                button.click();
+                function sample() {
+                    const prefs = document.querySelector('.preferences');
+                    if (!prefs?.checkVisibility() || getComputedStyle(prefs).visibility !== 'visible')
+                        return resolve('hidden preferences');
+                    if (innerWidth !== width || screenX !== left)
+                        return resolve('horizontal window movement');
+                    const height = document.querySelector('.update-notice') ? 466 : 420;
+                    if (!document.querySelector('.fan-card') && prefs.closest('.widget').offsetHeight === height)
+                        return resolve('ready');
+                    if (performance.now() - start > 3000) return resolve('transition timed out');
+                    requestAnimationFrame(sample);
+                }
+                requestAnimationFrame(sample);
+            });
+        }""")
+        assert outcome == "ready", outcome
+        page.get_by_role("button", name="Back", exact=True).click()
+        expect(cards).to_have_count(6)
+        page.get_by_role("button", name="Collapse to teardrop").click()
+        expect(handle).to_be_visible()
+
+
 def exercise(page, folder, playwright, pid):
     page.locator(".widget").wait_for()
     page.evaluate("""localStorage.setItem('clippo.preferences', JSON.stringify({
@@ -178,6 +221,7 @@ def exercise(page, folder, playwright, pid):
     expect(handle).to_be_visible()
     expect(page.locator(".widget")).to_have_css("width", "64px")
     exercise_fullscreen(playwright, pid)
+    exercise_preferences_transition(page)
     # Send the folder watcher's event with a real PNG and exercise the native encoder.
     page.evaluate("""() => {
         const settings = JSON.parse(localStorage.getItem('clippo.preferences'));
