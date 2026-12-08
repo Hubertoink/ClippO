@@ -1513,7 +1513,34 @@ footer {
 .vault-tabs, .vault-tools, .vault-token { display: flex; align-items: center; gap: 6px; }
 .vault-view p { margin: 8px 0; font-size: 12px; overflow-wrap: anywhere; }
 .vault-files { border-block: 1px solid var(--edge); margin-block: 8px; }
-.vault-file { display: flex; align-items: center; gap: 4px; min-height: 44px; }
+.vault-file { position: relative; display: flex; align-items: center; gap: 4px; min-height: 44px; }
+.vault-file-toast {
+  position: absolute;
+  z-index: 1;
+  inset-inline-start: 0;
+  bottom: calc(100% + 4px);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 5px 9px;
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+  background: var(--menu);
+  color: var(--text);
+  box-shadow: 0 2px 8px #0003;
+  font-size: 12px;
+  line-height: 16px;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+.vault-file-toast[data-below] { top: calc(100% + 4px); bottom: auto; }
+.vault-file-toast svg { flex: none; color: var(--accent); }
+.vault-file-toast span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+@media (prefers-reduced-motion: no-preference) {
+  .desktop:not(.no-motion) .vault-file-toast { animation: vault-toast-fade 2s ease-out both; }
+}
+@keyframes vault-toast-fade { 0%, 92% { opacity: 1; } 100% { opacity: 0; } }
 .vault-file > img, .vault-file > svg { width: 32px; height: 28px; object-fit: cover; border-radius: 4px; }
 .vault-file .button-icon { width: 26px; height: 28px; }
 .vault-name { min-width: 0; flex: 1; }

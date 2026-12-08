@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, Copy, Download, File, GripVertical, Link2, Plus, RefreshCw } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ArrowLeft, Check, Copy, Download, File, GripVertical, Link2, Plus, RefreshCw } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import { Button, Toggle } from "./ui";
 import { native, pretty } from "../lib/types";
@@ -90,6 +90,8 @@ export function Vault({ state, de, auto, watch, onAuto, close, browse, onDrag }:
   const [confirm, setConfirm] = useState<"peer" | "device">();
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState("");
+  const [fileToast, setFileToast] = useState<{ id: string; message: string; shownAt: number }>();
+  const toastRef = useRef<HTMLDivElement>(null);
   const held = useRef<{ pointer: number; x: number; y: number } | null>(null);
   const t = (en: string, german: string) => de ? german : en;
   const perform = async (fn: () => Promise<void>) => {
@@ -102,12 +104,28 @@ export function Vault({ state, de, auto, watch, onAuto, close, browse, onDrag }:
     return () => clearTimeout(timer);
   }, [invitation]);
   useEffect(() => { if (paired) setInvitation(""); }, [paired]);
+  useLayoutEffect(() => {
+    if (!fileToast) return;
+    const toast = toastRef.current;
+    const row = toast?.parentElement;
+    const panel = row?.closest(".vault-view");
+    const position = () => {
+      if (toast && row && panel) {
+        const spaceAbove = row.getBoundingClientRect().top - panel.getBoundingClientRect().top;
+        toast.toggleAttribute("data-below", spaceAbove < toast.offsetHeight + 4);
+      }
+    };
+    position();
+    panel?.addEventListener("scroll", position, { passive: true });
+    const timer = window.setTimeout(() => setFileToast(undefined), 2000);
+    return () => { window.clearTimeout(timer); panel?.removeEventListener("scroll", position); };
+  }, [fileToast]);
   const receive = async (item: VaultItem, copy: boolean) => {
     if (!device) return;
     const id = await vault.materialize(device, item);
     const action = copy ? /\.(png|jpe?g|gif|webp|bmp|heic|avif|tiff?)$/i.test(item.name) ? "copy" : "file" : "save-path";
     const text = await invoke<string>("result_action", { id, action, folder: "", language: de ? "de" : "en" });
-    setFeedback(copy ? text : t("Saved to ", "Gespeichert in ") + text);
+    setFileToast({ id: item.id, message: copy ? text : t("Saved to ", "Gespeichert in ") + text, shownAt: performance.now() });
   };
   return <section className="preferences vault-view" data-drop-action={device ? "vault" : undefined}>
     <div className="view-title"><Button variant="icon" aria-label={t("Back", "Zurück")} onClick={close}><ArrowLeft /></Button>
@@ -140,6 +158,9 @@ export function Vault({ state, de, auto, watch, onAuto, close, browse, onDrag }:
       <div className="vault-files">
         {!items.length && <p className="vault-empty">{t("No shared files yet", "Noch keine geteilten Dateien")}</p>}
         {items.filter(item => item.expires * 1000 > Date.now()).map(item => <div className="vault-file" key={item.id}>
+          {fileToast?.id === item.id && <div key={fileToast.shownAt} ref={toastRef} className="vault-file-toast" role="status">
+            <Check size={14} aria-hidden="true" /><span>{fileToast.message}</span>
+          </div>}
           {item.preview ? <img src={item.preview} alt="" /> : <File aria-hidden />}
           <div className="vault-name"><b title={item.name}>{item.name}</b><small>{pretty(item.size)} · {t("until ", "bis ")}{new Date(item.expires * 1000).toLocaleString(de ? "de-DE" : "en", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</small></div>
           <Button variant="icon" disabled={busy} title={t("Copy", "Kopieren")} aria-label={t("Copy", "Kopieren")} onClick={() => void perform(() => receive(item, true))}><Copy /></Button>

@@ -117,15 +117,46 @@ def exercise(exe, setup, folder):
                 page.get_by_role("button", name="Add to vault", exact=True).click()
                 expect(page.locator(".vault-file")).to_have_count(3, timeout=45000)
             with peer() as page:
+                # Exercise the normal scroll container with this small fixture set.
+                page.add_style_tag(content=".vault-view { max-height: 170px; }")
+                # Only stub clipboard writes so the smoke test preserves the user's clipboard.
+                page.evaluate("""() => {
+                    const ipc = window.__TAURI_INTERNALS__;
+                    const invoke = ipc.invoke.bind(ipc);
+                    ipc.invoke = (cmd, args, ...rest) => {
+                        if (cmd === "result_action" && args.action === "file") return Promise.resolve("File copied");
+                        if (cmd === "result_action" && args.action === "copy") return Promise.resolve("Image copied");
+                        return invoke(cmd, args, ...rest);
+                    };
+                }""")
                 for file in [image, doc]:
                     row = page.locator(".vault-file").filter(has_text=file.name)
+                    row.wait_for(timeout=30000)
+                    row.evaluate("""(row, gap) => {
+                        const panel = row.closest('.vault-view');
+                        panel.scrollTop += row.getBoundingClientRect().top - panel.getBoundingClientRect().top - gap;
+                    }""", 3 if file == image else 76)
+                    row.get_by_role("button", name="Copy", exact=True).click()
+                    msg = row.get_by_role("status")
+                    expect(msg).to_have_text("Image copied" if file == image else "File copied")
+                    expect(msg).to_be_in_viewport(ratio=0.95)
+                    assert page.locator(".vault-view").evaluate("panel => panel.scrollTop") > 0
+                    expect(msg).to_be_hidden(timeout=3000)
                     row.get_by_role("button", name="Save to downloads").click(timeout=30000)
-                    msg = page.get_by_role("status").filter(has_text="Saved to ").filter(has_text=file.name)
-                    expect(msg).to_be_visible(timeout=45000)
+                    expect(msg).to_contain_text("Saved to ", timeout=45000)
+                    expect(msg).to_be_in_viewport(ratio=0.95)
                     saved = Path(msg.inner_text().removeprefix("Saved to "))
                     assert saved.name == file.name and saved != file
                     assert hashlib.sha256(saved.read_bytes()).digest() == hashlib.sha256(file.read_bytes()).digest()
                     saved.unlink()
+                    remaining = msg.evaluate("""el => new Promise(resolve => {
+                        const start = performance.now();
+                        const observer = new MutationObserver(() => {
+                            if (!el.isConnected) { observer.disconnect(); resolve(performance.now() - start); }
+                        });
+                        observer.observe(el.parentElement, {childList:true});
+                    })""")
+                    assert 1200 <= remaining <= 3000, f"Unexpected toast lifetime: {remaining} ms"
                 expect(page.locator(".vault-file img")).to_have_count(2)
             with owner() as page:
                 page.get_by_role("button", name="Disconnect peer").click(timeout=20000)
