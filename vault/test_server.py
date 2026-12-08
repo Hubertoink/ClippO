@@ -12,6 +12,30 @@ from urllib.request import Request, urlopen
 from unittest.mock import patch
 
 import server
+from deploy import setup_environment
+
+
+class ConfigurationTest(unittest.TestCase):
+    def test_migration_and_redeploy_after_rotation(self):
+        first, rotated = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "setup.txt"
+            path.write_text(first)
+            before = {"VAULT_SETUP_HASH": server.digest(first), "OTHER": "keep"}
+            self.assertEqual(setup_environment(before, path), {"VAULT_SETUP_CODE": first, "OTHER": "keep"})
+            with self.assertRaises(ValueError):
+                setup_environment({"VAULT_SETUP_HASH": server.digest(rotated)}, path)
+            live = {"VAULT_SETUP_CODE": rotated, "OTHER": "keep"}
+            self.assertEqual(setup_environment(live, path), live)
+            self.assertEqual(setup_environment(live, None), live)
+
+    def test_explicit_code_takes_precedence_over_legacy_hash(self):
+        code = secrets.token_urlsafe(32)
+        legacy = {"VAULT_SETUP_HASH": server.digest("old")}
+        self.assertEqual(server.configured_setup_hash(legacy), legacy["VAULT_SETUP_HASH"])
+        self.assertEqual(server.configured_setup_hash(dict(legacy, VAULT_SETUP_CODE=code)), server.digest(code))
+        self.assertIsNone(server.configured_setup_hash(dict(legacy, VAULT_SETUP_CODE="")))
+        self.assertIsNone(server.configured_setup_hash({}))
 
 
 class RelayTest(unittest.TestCase):
@@ -55,6 +79,17 @@ class RelayTest(unittest.TestCase):
         self.call("peer", self.owner, "DELETE")
         self.rejected(401, "files", self.peer)
         self.rejected(403, "join", self.ticket, "POST", {"device": self.peer})
+
+    def test_setup_rotation_only_affects_creation(self):
+        self.pair()
+        rotated = secrets.token_urlsafe(32)
+        server.SETUP_HASH = server.configured_setup_hash({"VAULT_SETUP_CODE": rotated})
+        new_device = {"device": secrets.token_urlsafe(32)}
+        self.rejected(403, "create", self.setup_code, "POST", new_device)
+        self.call("create", rotated, "POST", new_device)
+        server.SETUP_HASH = server.configured_setup_hash({})
+        self.rejected(503, "create", rotated, "POST", new_device)
+        self.assertTrue(self.call("files", self.peer)["paired"])
 
     def test_code_collision_keeps_original_invitation(self):
         other = secrets.token_urlsafe(32)

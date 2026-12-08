@@ -2,10 +2,12 @@
 
 The desktop app connects to `https://vault.dashbohub.de/v1/`. The dedicated mittwald stack runs one Python container with SQLite in the `clippo-data` volume, mounted at `/data`. The ingress maps the hostname to port 8080. `GET /health` reports the service version.
 
-To update the service, set `MITTWALD_API_TOKEN` in the deployment process and run the following command against the dedicated Vault stack. Supply the existing setup-code file. The deployment sends its SHA-256 hash and the compressed server source. A new installation can generate a setup code with Python's `secrets.token_urlsafe(32)`.
+Manage the setup code in mStudio under **clippo-vault → Umgebungsvariablen → Bearbeiten → VAULT_SETUP_CODE**. The desktop app accepts 43 characters from `A–Z`, `a–z`, `0–9`, `-` and `_`. Generate a random value with `python -c "import secrets; print(secrets.token_urlsafe(32))"`. Apply the container configuration and use the new value for **Create vault**. Paired devices use their own credentials. The separate eight-character invitation pairs a second PC.
+
+To update the service, set `MITTWALD_API_TOKEN` in the deployment process and run the following command. The deployer reads the configured environment from the dedicated stack, including any code edited in mStudio. For initial provisioning or migration from the old hash, supply the existing code with `--setup-file`. After rotation, mStudio holds the current value.
 
 ```powershell
-python vault/deploy.py --stack e1bcf0e4-5391-4adc-a5fd-0d83b873cf27 --setup-file "$env:LOCALAPPDATA/ClippO/vault-setup.txt"
+python vault/deploy.py --stack e1bcf0e4-5391-4adc-a5fd-0d83b873cf27
 ```
 
 The setup code allows creation of up to eight two-device vaults on this installation. Each vault reserves space for up to 256 entries and 1 GB of file data, including unfinished uploads. Each completed entry expires 24 hours after publication. An unfinished reservation expires after an hour. Reads check expiration immediately. The service removes expired rows and their chunks every minute. Provider backups have their own retention period.

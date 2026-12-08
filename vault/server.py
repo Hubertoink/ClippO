@@ -54,6 +54,14 @@ def digest(value):
     return hashlib.sha256(value.encode()).hexdigest()
 
 
+def configured_setup_hash(env):
+    if "VAULT_SETUP_CODE" in env:
+        code = env["VAULT_SETUP_CODE"]
+        return digest(code) if re.fullmatch(r"[A-Za-z0-9_-]{43}", code) else None
+    legacy = env.get("VAULT_SETUP_HASH", "")
+    return legacy if re.fullmatch(r"[0-9a-f]{64}", legacy) else None
+
+
 def token(value):
     require(isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9_-]{43}", value),
             400, "Invalid token")
@@ -153,6 +161,7 @@ class Handler(BaseHTTPRequestHandler):
         now = int(time.time())
         auth = self.headers.get("Authorization", "").removeprefix("Bearer ")
         if method == "POST" and path == ["create"]:
+            require(SETUP_HASH is not None, 503, "Vault creation is not configured")
             require(hmac.compare_digest(digest(auth), SETUP_HASH), 403, "Invalid setup code")
             device = token(obj["device"])
             existing = db.execute("SELECT owner FROM devices WHERE token=?", (device,)).fetchone()
@@ -250,9 +259,7 @@ class Handler(BaseHTTPRequestHandler):
 def serve():
     global DB, SETUP_HASH
     DB = Path(os.environ.get("VAULT_DIR", "/data")) / "vault.sqlite3"
-    SETUP_HASH = os.environ["VAULT_SETUP_HASH"]
-    if not re.fullmatch(r"[0-9a-f]{64}", SETUP_HASH):
-        raise ValueError("Invalid setup hash")
+    SETUP_HASH = configured_setup_hash(os.environ)
     DB.parent.mkdir(parents=True, exist_ok=True)
     with closing(sqlite3.connect(DB)) as db:
         db.execute("PRAGMA auto_vacuum=FULL")
