@@ -13,7 +13,8 @@ function describe(error: unknown, de: boolean) {
   const messages: Record<string, string> = {
     "Invalid code": "Der Code hat ein ungültiges Format.",
     "Invalid setup code": "Der Einrichtungscode stimmt nicht.",
-    "Invitation expired or already used": "Der Kopplungstoken ist abgelaufen oder bereits verwendet.",
+    "Invitation expired or already used": "Prüfe den Kopplungscode. Er ist falsch, abgelaufen oder bereits verwendet.",
+    "Too many pairing attempts. Try again in a minute.": "Zu viele Kopplungsversuche. Bitte versuche es in einer Minute erneut.",
     "Device disconnected": "Dieser PC wurde getrennt.",
     "Peer already connected": "Ein zweiter PC ist bereits verbunden.",
     "File expired": "Diese Datei ist abgelaufen.",
@@ -116,19 +117,21 @@ export function Vault({ state, de, auto, watch, onAuto, close, browse, onDrag }:
       await vault.connect(code, mode === "create"); setCode(""); await refreshSession();
     }); }}>
       <div className="vault-tabs">
-        <Button type="button" variant={mode === "create" ? "default" : "secondary"} onClick={() => setMode("create")}>{t("Create vault", "Vault erstellen")}</Button>
-        <Button type="button" variant={mode === "join" ? "default" : "secondary"} onClick={() => setMode("join")}>{t("Join vault", "Vault beitreten")}</Button>
+        <Button type="button" variant={mode === "create" ? "default" : "secondary"} onClick={() => { if (mode !== "create") setCode(""); setMode("create"); }}>{t("Create vault", "Vault erstellen")}</Button>
+        <Button type="button" variant={mode === "join" ? "default" : "secondary"} onClick={() => { if (mode !== "join") setCode(""); setMode("join"); }}>{t("Join vault", "Vault beitreten")}</Button>
       </div>
-      <label>{mode === "create" ? t("Setup code from your host", "Einrichtungscode vom Betreiber") : t("One-time token from the first PC", "Einmaltoken vom ersten PC")}
-        <input autoComplete="off" spellCheck={false} type="password" value={code} onChange={e => setCode(e.target.value)} required /></label>
-      <Button disabled={busy || !code.trim()}><Link2 />{t("Connect", "Verbinden")}</Button>
+      <label>{mode === "create" ? t("Setup code from your host", "Einrichtungscode vom Betreiber") : t("8-character code from the first PC", "8-stelliger Code vom ersten PC")}
+        <input autoComplete="off" spellCheck={false} type={mode === "create" ? "password" : "text"}
+          className={mode === "join" ? "vault-pairing-code" : undefined} maxLength={mode === "join" ? 8 : undefined}
+          value={code} onChange={e => setCode(mode === "join" ? e.target.value.toUpperCase() : e.target.value)} required /></label>
+      <Button disabled={busy || (mode === "join" ? !vault.validPairingCode(code) : !code.trim())}><Link2 />{t("Connect", "Verbinden")}</Button>
     </form> : <>
       <div className="vault-tools">
         <Button disabled={busy} onClick={() => void perform(browse)}><Plus />{t("Add files", "Dateien ablegen")}</Button>
         {device.owner && !paired && <Button variant="secondary" disabled={busy} onClick={() => void perform(async () => setInvitation(await vault.invite(device)))}><Link2 />{t("Pair PC", "PC koppeln")}</Button>}
       </div>
-      {invitation && !paired && <label>{t("Pairing token · 10 minutes", "Kopplungstoken · 10 Minuten")}
-        <div className="vault-token"><input readOnly value={invitation} onFocus={e => e.target.select()} />
+      {invitation && !paired && <label>{t("Pairing code · 10 minutes", "Kopplungscode · 10 Minuten")}
+        <div className="vault-token"><input readOnly className="vault-pairing-code" value={invitation} onFocus={e => e.target.select()} />
           <Button variant="icon" aria-label={t("Copy token", "Token kopieren")} onClick={() => void perform(async () => {
             await navigator.clipboard.writeText(invitation); setFeedback(t("Token copied", "Token kopiert"));
           })}><Copy /></Button></div></label>}

@@ -10,7 +10,7 @@ python vault/deploy.py --stack e1bcf0e4-5391-4adc-a5fd-0d83b873cf27 --setup-file
 
 The setup code allows creation of up to eight two-device vaults on this installation. Each vault reserves space for up to 256 entries and 1 GB of file data, including unfinished uploads. Each completed entry expires 24 hours after publication. An unfinished reservation expires after an hour. Reads check expiration immediately. The service removes expired rows and their chunks every minute. Provider backups have their own retention period.
 
-Clients encrypt metadata and file contents with AES-256-GCM. A pairing token wraps the shared key on the owner's device. The relay receives a derived lookup token and the wrapped key. Device credentials are stored as hashes on the relay. The original code and client credentials should stay out of deployment logs, issues and repository files.
+Clients encrypt metadata and file contents with AES-256-GCM. The owner generates an eight-character code from a 32-character alphabet. Both devices derive the wrapping key locally with PBKDF2-SHA-256 (600,000 iterations). The relay accepts up to 30 join requests per minute across the installation. The relay receives a derived lookup token and the wrapped key. Device credentials are stored as hashes on the relay. The original code and client credentials should stay out of deployment logs, issues and repository files.
 
 Run the relay tests with `python -B vault/test_server.py`. The Windows integration test uses an executable built with a separate Tauri application identifier and its matching resources directory. It creates a disposable live vault and removes it after the test.
 

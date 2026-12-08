@@ -62,6 +62,18 @@ async function decrypt(key: CryptoKey, label: string, data: Uint8Array<ArrayBuff
 async function hash(value: string) {
   return encode(new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(value))));
 }
+const pairingAlphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+export function validPairingCode(code: string) {
+  return code.length === 8 && [...code.toUpperCase()].every(c => pairingAlphabet.includes(c));
+}
+async function pairingKeys(code: string) {
+  const password = await crypto.subtle.importKey("raw", encoder.encode(code), "PBKDF2", false, ["deriveBits"]);
+  const root = new Uint8Array(await crypto.subtle.deriveBits({
+    name: "PBKDF2", hash: "SHA-256", iterations: 600_000, salt: encoder.encode(endpoint + "pairing/v2"),
+  }, password, 256));
+  // Only the derived lookup token leaves the PC. The relay cannot use it to unwrap the vault key.
+  return { bearer: await hash("ClippO lookup v2:" + encode(root)), key: await keyFrom(root) };
+}
 export class VaultError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
@@ -82,29 +94,36 @@ async function setSession(s: Session) {
 }
 export async function connect(code: string, owner: boolean) {
   if (await session()) throw Error("Already connected");
-  const secret = code.trim().replace(/^CL1-/, "");
-  if (!/^[\w-]{43}$/.test(secret)) throw Error("Invalid code");
-  const fingerprint = await hash((owner ? "create:" : "join:") + secret);
+  const secret = owner ? code.trim() : code.trim().toUpperCase();
+  if (owner ? !/^[\w-]{43}$/.test(secret) : !validPairingCode(secret)) throw Error("Invalid code");
+  const pairing = owner ? undefined : await pairingKeys(secret);
+  const fingerprint = pairing?.bearer ?? await hash("create:" + secret);
   let draft: Draft | undefined = await record("settings", "readonly", s => s.get("draft"));
   if (draft?.fingerprint !== fingerprint) {
     draft = { fingerprint, owner, device: encode(random(32)), key: await keyFrom(random(32)) };
     await record("settings", "readwrite", s => s.put(draft, "draft"));
   }
-  if (owner) {
-    await request("create", secret, "POST", { device: draft.device });
-  } else {
-    const bearer = await hash("ClippO invitation v1:" + secret);
+  if (pairing) {
+    const { bearer, key } = pairing;
     const { wrapped } = await (await request("join", bearer, "POST", { device: draft.device })).json();
-    draft.key = await keyFrom(new Uint8Array(await decrypt(await keyFrom(decode(secret)), "vault-key:" + bearer, decode(wrapped))));
+    draft.key = await keyFrom(new Uint8Array(await decrypt(key, "vault-key:" + bearer, decode(wrapped))));
+  } else {
+    await request("create", secret, "POST", { device: draft.device });
   }
   await setSession({ owner, key: draft.key, device: draft.device });
 }
 export async function invite(s: Session) {
-  const secret = encode(random(32));
-  const bearer = await hash("ClippO invitation v1:" + secret);
-  const wrapped = await encrypt(await keyFrom(decode(secret)), "vault-key:" + bearer, await crypto.subtle.exportKey("raw", s.key));
-  await request("invite", s.device, "POST", { token: bearer, wrapped: encode(wrapped) });
-  return "CL1-" + secret;
+  for (;;) {
+    const code = Array.from(random(8), byte => pairingAlphabet[byte % pairingAlphabet.length]).join("");
+    const { bearer, key } = await pairingKeys(code);
+    const wrapped = await encrypt(key, "vault-key:" + bearer, await crypto.subtle.exportKey("raw", s.key));
+    try {
+      await request("invite", s.device, "POST", { token: bearer, wrapped: encode(wrapped) });
+      return code;
+    } catch (e) {
+      if (!(e instanceof VaultError && e.status === 409 && e.message === "Pairing code collision")) throw e;
+    }
+  }
 }
 export async function revoke(s: Session) { await request("peer", s.device, "DELETE"); }
 export async function disconnect(s: Session) {

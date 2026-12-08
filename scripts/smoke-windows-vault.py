@@ -3,6 +3,7 @@ import argparse
 from contextlib import contextmanager
 import hashlib
 import os
+import re
 from pathlib import Path
 import runpy
 import shutil
@@ -56,7 +57,10 @@ def profile(pw, exe, path):
 
 def connect(page, code, create):
     page.get_by_role("button", name="Create vault" if create else "Join vault", exact=True).click()
-    page.locator("input[type=password]").fill(code)
+    if create:
+        page.locator("input[type=password]").fill(code)
+    else:
+        page.get_by_label("8-character code from the first PC").press_sequentially(code.lower(), delay=40)
     page.get_by_role("button", name="Connect", exact=True).click()
     page.get_by_role("button", name="Add files").wait_for(timeout=45000)
 
@@ -93,6 +97,7 @@ def exercise(exe, setup, folder):
                 created = True
                 page.get_by_role("button", name="Pair PC").click()
                 invite = page.locator(".vault-token input").input_value(timeout=30000)
+                assert re.fullmatch(r"[2-9A-HJ-NP-Z]{8}", invite), "Expected eight unambiguous characters"
             with peer() as page:
                 connect(page, invite, False)
                 expect(page.get_by_text("2 PCs connected")).to_be_visible(timeout=15000)

@@ -9,12 +9,14 @@ from contextlib import closing
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
+from unittest.mock import patch
 
 import server
 
 
 class RelayTest(unittest.TestCase):
     def setUp(self):
+        server.join_attempts.clear()
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         server.DB = Path(folder.name) / "test.sqlite3"
@@ -53,6 +55,24 @@ class RelayTest(unittest.TestCase):
         self.call("peer", self.owner, "DELETE")
         self.rejected(401, "files", self.peer)
         self.rejected(403, "join", self.ticket, "POST", {"device": self.peer})
+
+    def test_code_collision_keeps_original_invitation(self):
+        other = secrets.token_urlsafe(32)
+        self.call("create", self.setup_code, "POST", {"device": other})
+        invitation = {"token": self.ticket, "wrapped": "x" * 80}
+        self.call("invite", self.owner, "POST", invitation)
+        self.rejected(409, "invite", other, "POST", invitation)
+        self.call("join", self.ticket, "POST", {"device": self.peer})
+        self.assertTrue(self.call("files", self.owner)["paired"])
+
+    @patch.object(server, "JOIN_LIMIT", 1)
+    def test_pairing_limit_expires_and_does_not_block_sync(self):
+        self.call("invite", self.owner, "POST", {"token": self.ticket, "wrapped": "x" * 80})
+        self.rejected(403, "join", secrets.token_urlsafe(32), "POST", {"device": self.peer})
+        self.rejected(429, "join", self.ticket, "POST", {"device": self.peer})
+        self.assertFalse(self.call("files", self.owner)["paired"])
+        server.join_attempts[0] -= 61
+        self.call("join", self.ticket, "POST", {"device": self.peer})
 
     def test_partial_upload_retry_expiry_and_isolation(self):
         self.pair()

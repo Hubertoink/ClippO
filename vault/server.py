@@ -8,6 +8,7 @@ import secrets
 import sqlite3
 import threading
 import time
+from collections import deque
 from contextlib import closing, contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -16,6 +17,9 @@ CHUNK = 1_000_000
 MAX_FILE = 100_000_000 + 28  # AES-GCM nonce and tag
 QUOTA = 1_000_000_000
 TTL = 86400
+JOIN_LIMIT = 30
+join_attempts = deque()
+join_lock = threading.Lock()
 ORIGINS = {"http://tauri.localhost", "https://tauri.localhost", "tauri://localhost",
            "http://127.0.0.1:1420"}
 SCHEMA = """
@@ -54,6 +58,17 @@ def token(value):
     require(isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9_-]{43}", value),
             400, "Invalid token")
     return digest(value)
+
+
+def limit_pairing():
+    # One small relay serves up to eight vaults behind the same reverse proxy.
+    # A shared rolling limit also covers guesses made from different addresses.
+    with join_lock:
+        now = time.monotonic()
+        while join_attempts and join_attempts[0] <= now - 60:
+            join_attempts.popleft()
+        require(len(join_attempts) < JOIN_LIMIT, 429, "Too many pairing attempts. Try again in a minute.")
+        join_attempts.append(now)
 
 
 def envelope(value, limit):
@@ -114,6 +129,8 @@ class Handler(BaseHTTPRequestHandler):
             method = self.command
             path = self.path.strip("/").split("/")
             require(path[0] == "v1", 404, "Not found")
+            if method == "POST" and path[1:] == ["join"]:
+                limit_pairing()
             length = int(self.headers.get("Content-Length", "0"))
             require(0 <= length <= (CHUNK if method == "PUT" else 65536), 413, "Request too large")
             data = self.rfile.read(length)
@@ -175,8 +192,15 @@ class Handler(BaseHTTPRequestHandler):
             require(device["owner"], 403, "Owner required")
             require(not db.execute("SELECT 1 FROM devices WHERE vault=? AND owner=0", (vault,)).fetchone(),
                     409, "Peer already connected")
-            db.execute("INSERT OR REPLACE INTO invites VALUES(?,?,?,?)",
-                       (token(obj["token"]), vault, envelope(obj["wrapped"], 100), now + 600))
+            ticket = token(obj["token"])
+            wrapped = envelope(obj["wrapped"], 100)
+            db.execute("DELETE FROM redeemed WHERE token=? AND expires<=?", (ticket, now))
+            db.execute("DELETE FROM invites WHERE token=? AND expires<=?", (ticket, now))
+            occupied = db.execute("SELECT 1 FROM invites WHERE token=? UNION ALL SELECT 1 FROM redeemed WHERE token=?",
+                                  (ticket, ticket)).fetchone()
+            require(not occupied, 409, "Pairing code collision")
+            db.execute("DELETE FROM invites WHERE vault=?", (vault,))
+            db.execute("INSERT INTO invites VALUES(?,?,?,?)", (ticket, vault, wrapped, now + 600))
             return {}
         if path == ["peer"] and method == "DELETE":
             require(device["owner"], 403, "Owner required")
