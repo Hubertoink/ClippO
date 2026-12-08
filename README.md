@@ -14,12 +14,18 @@ Choose a package from [GitHub Releases](https://github.com/Hubertoink/ClippO/rel
 | --- | --- | --- |
 | Windows x64 | `*-setup.exe` | Run the installer for your Windows account. |
 | Windows x64, portable | `*-portable.zip` | Extract the whole archive and run `clippo.exe` next to `resources`. |
-| Omarchy Quattro / Arch Linux, x86-64 | `*.pkg.tar.zst` | Run `sudo pacman -U ./clippo-0.10.8-1-x86_64.pkg.tar.zst` and open **ClippO** in the app launcher. |
-| Ubuntu 24.04 LTS, x86-64 | `*_amd64.deb` | In the download folder, run `sudo apt install ./ClippO_0.10.8_amd64.deb`. Open **ClippO** from the application menu. |
+| Omarchy Quattro / Arch Linux, x86-64 | `*.pkg.tar.zst` | Run `sudo pacman -U ./clippo-0.11.0-1-x86_64.pkg.tar.zst` and open **ClippO** in the app launcher. |
+| Ubuntu 24.04 LTS, x86-64 | `*_amd64.deb` | In the download folder, run `sudo apt install ./ClippO_0.11.0_amd64.deb`. Open **ClippO** from the application menu. |
 
 Both Windows editions require the Microsoft Edge WebView2 Runtime. On Ubuntu, APT installs the runtime dependencies, including WebKitGTK, ImageMagick, qpdf and Ghostscript.
 
 ClippO starts in German on German-language systems and in English elsewhere. Choose **Preferences → General → Language → English** to switch immediately. In German, choose **Einstellungen → Allgemein → Sprache → English**. Your selection is saved for the next launch.
+
+## Share files between two PCs
+
+Open **Vault** from the desktop widget. On the first PC, select **Create vault**, enter the host's setup code and click **Pair PC**. On the second PC, select **Join vault** and paste the ten-minute pairing token.
+
+Drop images or documents on the **Vault** target, right-click a screenshot in the fan and choose **Add to vault**, or share a processed result from **Quick actions**. The second PC can copy the file, save it to Downloads or drag it out using the grip. Automatic sharing of detected screenshots (including clipboard images on Windows) is opt-in. Pending transfers survive restarts. The relay holds end-to-end encrypted files for 24 hours after upload, up to 100 MB per file and 1 GB per vault.
 
 ## Use the widget
 

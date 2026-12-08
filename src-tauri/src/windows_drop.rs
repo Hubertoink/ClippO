@@ -15,6 +15,7 @@ enum Action {
     Compress,
     Resize,
     Convert,
+    Vault,
 }
 
 #[derive(Deserialize)]

@@ -6,6 +6,7 @@ mod engine;
 mod fullscreen;
 mod jobs;
 mod screenshot_fan;
+mod vault;
 #[cfg(target_os = "linux")]
 mod omarchy;
 #[cfg(windows)]
@@ -140,6 +141,9 @@ fn main() {
             screenshot_fan::configure_screenshot_fan,
             screenshot_fan::open_screenshot,
             screenshot_fan::drag_screenshot,
+            vault::vault_read,
+            vault::vault_receive,
+            vault::vault_drag,
             jobs::reveal_saved,
             desktop::set_detection,
             desktop::layout_widget,

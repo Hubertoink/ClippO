@@ -32,6 +32,8 @@ struct Entry {
 #[derive(Default)]
 pub struct History {
     enabled: bool,
+    show_fan: bool,
+    vault_auto: bool,
     generation: u64,
     sequence: u64,
     entries: Vec<Arc<Entry>>,
@@ -52,17 +54,26 @@ impl History {
 }
 
 #[tauri::command]
-pub fn configure_screenshot_fan(app: AppHandle, enabled: bool) -> AppResult<Vec<Preview>> {
+pub fn configure_screenshot_fan(
+    app: AppHandle,
+    enabled: bool,
+    vault_auto: Option<bool>,
+) -> AppResult<Vec<Preview>> {
     let state = app.state::<Mutex<History>>();
     let mut history = state.lock().explain()?;
-    if history.enabled != enabled {
-        history.enabled = enabled;
+    history.vault_auto = vault_auto.unwrap_or(false);
+    let capture = enabled || history.vault_auto;
+    if history.enabled != capture || history.show_fan != enabled {
+        history.enabled = capture;
+        history.show_fan = enabled;
         history.generation += 1;
-        if !enabled {
-            history.entries.clear();
-        }
+        history.entries.clear();
     }
-    Ok(history.previews())
+    Ok(if enabled {
+        history.previews()
+    } else {
+        Vec::new()
+    })
 }
 
 #[tauri::command]
@@ -149,8 +160,14 @@ pub fn remember(app: &AppHandle, path: Option<&Path>) -> AppResult<()> {
         }),
     );
     history.entries.truncate(CAPACITY);
-    app.emit("screenshot-fan-changed", history.previews())
-        .explain()
+    if history.vault_auto {
+        app.emit("vault-capture", id).explain()?;
+    }
+    if history.show_fan {
+        app.emit("screenshot-fan-changed", history.previews())
+            .explain()?;
+    }
+    Ok(())
 }
 
 #[derive(Deserialize)]
@@ -168,6 +185,20 @@ mod windows_drag;
 pub fn drag_screenshot(window: WebviewWindow, id: u64, image: CardDragImage) -> AppResult<()> {
     let state = window.state::<Mutex<History>>();
     let entry = state.lock().explain()?.entry(id)?;
+    drag_path(window, entry.file.clone(), image, entry)
+}
+
+pub(crate) fn read_screenshot(app: &AppHandle, id: u64) -> AppResult<Vec<u8>> {
+    let entry = app.state::<Mutex<History>>().lock().explain()?.entry(id)?;
+    crate::vault::read_file(&entry.file)
+}
+
+pub(crate) fn drag_path<T: Send + 'static>(
+    window: WebviewWindow,
+    file: PathBuf,
+    image: CardDragImage,
+    _keep_alive: T,
+) -> AppResult<()> {
     if image.png.len() > 6_000_000 {
         return Err("Drag image too large".into());
     }
@@ -185,7 +216,7 @@ pub fn drag_screenshot(window: WebviewWindow, id: u64, image: CardDragImage) -> 
         let pixels = image::load_from_memory_with_format(&bytes, ImageFormat::Png)
             .explain()?
             .into_rgba8();
-        windows_drag::drag_file(&entry.file, pixels, x, y).explain()?;
+        windows_drag::drag_file(&file, pixels, x, y).explain()?;
         window.emit("screenshot-drag-ended", ()).explain()
     }
     #[cfg(target_os = "linux")]
@@ -202,10 +233,10 @@ pub fn drag_screenshot(window: WebviewWindow, id: u64, image: CardDragImage) -> 
             handle.connect_drag_begin(move |_, ctx| *started.borrow_mut() = Some(ctx.clone()));
         let result = drag::start_drag(
             &handle,
-            drag::DragItem::Files(vec![entry.file.clone()]),
+            drag::DragItem::Files(vec![file]),
             drag::Image::Raw(bytes),
             move |_, _| {
-                let _keep_alive = &entry;
+                let _ = &_keep_alive;
                 let _ = window.emit("screenshot-drag-ended", ());
             },
             drag::Options::default(),

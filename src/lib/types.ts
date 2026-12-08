@@ -23,6 +23,7 @@ export type Settings = {
   compact: boolean;
   teardrop: boolean;
   screenshotFan: boolean;
+  vaultAuto: boolean;
   theme: "Dark" | "Light" | "System";
   motion: "Full" | "Subtle" | "Off";
   language: "en" | "de";
@@ -45,6 +46,7 @@ export const defaults: Settings = {
   compact: false,
   teardrop: false,
   screenshotFan: true,
+  vaultAuto: false,
   theme: linuxDesktop ? "System" : "Dark",
   motion: "Full",
   language: navigator.language.toLowerCase().split("-")[0] === "de" ? "de" : "en",

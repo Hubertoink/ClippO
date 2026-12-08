@@ -1503,3 +1503,20 @@ footer {
 :root[data-omarchy] :is(.done-icon, .result h1, .notice > svg) { color: var(--om-green, var(--text)); }
 :root[data-omarchy] .done-icon { background: var(--field); }
 :root[data-omarchy] .notice.error > svg { color: var(--om-red, var(--text)); }
+.vault-view .view-title small { margin-left: auto; }
+.fan-vault-menu { position: fixed; z-index: 20; pointer-events: auto; cursor: pointer; border: 1px solid var(--edge);
+  background: var(--menu); color: var(--text); padding: 6px 12px; border-radius: 6px; font-size: 12px; }
+.vault-view small, .vault-caption, .vault-empty { color: var(--muted); font-size: 11px; }
+.vault-view label { display: grid; gap: 5px; margin: 12px 0; font-size: 12px; }
+.vault-view input { width: 100%; min-width: 0; border: 1px solid var(--edge); border-radius: 6px; background: var(--field); color: var(--text); padding: 6px 8px; }
+.vault-tabs, .vault-tools, .vault-token { display: flex; align-items: center; gap: 6px; }
+.vault-view p { margin: 8px 0; font-size: 12px; overflow-wrap: anywhere; }
+.vault-files { border-block: 1px solid var(--edge); margin-block: 8px; }
+.vault-file { display: flex; align-items: center; gap: 4px; min-height: 44px; }
+.vault-file > img, .vault-file > svg { width: 32px; height: 28px; object-fit: cover; border-radius: 4px; }
+.vault-file .button-icon { width: 26px; height: 28px; }
+.vault-name { min-width: 0; flex: 1; }
+.vault-name b, .vault-name small, .vault-view .pref-row small { display: block; }
+.vault-name b { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; }
+.vault-view .button { font-size: 12px; }
+.vault-view .vault-confirm { padding: 8px; border: 1px solid var(--edge); border-radius: 8px; }

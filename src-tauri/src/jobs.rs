@@ -45,6 +45,30 @@ struct Job {
     capture: Option<PathBuf>,
     digest: u64,
 }
+pub(crate) fn result_path(app: &AppHandle, id: &str) -> AppResult<PathBuf> {
+    app.state::<Session>()
+        .jobs
+        .lock()
+        .explain()?
+        .get(id)
+        .map(|job| job.output.clone())
+        .ok_or_else(|| "Result expired".into())
+}
+
+pub(crate) fn register_download(app: &AppHandle, id: String, output: PathBuf) -> AppResult<()> {
+    let job = Job {
+        output,
+        original: None,
+        capture: None,
+        digest: 0,
+    };
+    app.state::<Session>()
+        .jobs
+        .lock()
+        .explain()?
+        .insert(id, job);
+    Ok(())
+}
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Output {

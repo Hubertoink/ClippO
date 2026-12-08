@@ -29,6 +29,7 @@ import {
   Sparkles,
   Target,
   UsersRound,
+  Archive,
   WandSparkles,
   X,
   Zap,
@@ -41,6 +42,8 @@ import { Button } from "./components/ui";
 import { ResizeDimensions } from "./components/ResizeDimensions";
 import { UpdateNotice, useUpdateCheck } from "./components/UpdateNotice";
 import { Preferences } from "./components/Preferences";
+import { Vault, useVault } from "./components/Vault";
+import { enqueue } from "./lib/vault";
 import { ScreenshotFan, type Screenshot, type CardDragImage } from "./components/ScreenshotFan";
 import { followOmarchyTheme } from "./lib/omarchy";
 import {
@@ -58,7 +61,7 @@ import {
   type Settings,
 } from "./lib/types";
 
-type DropAction = "compress" | "resize" | "convert";
+type DropAction = "compress" | "resize" | "convert" | "vault";
 const isImageName = (name: string) =>
   imageExtensions.includes(name.split(".").pop()?.toLowerCase() || "");
 const windowsDrop = native && !linuxDesktop;
@@ -77,7 +80,7 @@ function hitAction(x: number, y: number): DropAction {
   const action = document
     .elementFromPoint(x, y)
     ?.closest<HTMLElement>("[data-drop-action]")?.dataset.dropAction;
-  return action === "resize" || action === "convert" ? action : "compress";
+  return action === "resize" || action === "convert" || action === "vault" ? action : "compress";
 }
 const modes: Mode[] = ["Smart", "Balanced", "Maximum", "Custom"];
 const icons = {
@@ -158,6 +161,8 @@ export default function App() {
   const [screenshots, setScreenshots] = useState<Screenshot[]>([]);
   const outgoingDrag = useRef(false);
   const [draggedScreenshot, setDraggedScreenshot] = useState<number | null>(null);
+  const vault = useVault(preferences === "Vault", s.language === "de");
+  const autoVault = !!vault.device && s.vaultAuto;
   const fanEnabled = docked && s.screenshotFan;
   const osReduced = useReducedMotion(),
     off = !!osReduced || s.motion === "Off";
@@ -232,6 +237,14 @@ export default function App() {
   const openScreenshot = (id: number) => {
     if (!outgoingDrag.current) void invoke("open_screenshot", { id }).catch(caught);
   };
+  const shareScreenshot = async (id: number) => {
+    await enqueue({ screenshot: id }, `Screenshot-${String(id).padStart(3, "0")}.png`);
+  };
+  useEffect(() => {
+    if (!native || !autoVault) return;
+    const sub = listen<number>("vault-capture", ({ payload }) => { void shareScreenshot(payload).catch(caught); });
+    return () => { void sub.then(stop => stop()); };
+  }, [autoVault]);
   useEffect(() => {
     if (!native) return;
     let active = true;
@@ -245,11 +258,11 @@ export default function App() {
     setScreenshots([]);
     void subscription.then(async () => {
       if (!active) return;
-      const items = await invoke<Screenshot[]>("configure_screenshot_fan", { enabled: fanEnabled });
+      const items = await invoke<Screenshot[]>("configure_screenshot_fan", { enabled: fanEnabled, vaultAuto: autoVault });
       if (active && !received) setScreenshots(items);
     }).catch(caught);
     return () => { active = false; void subscription.then(stop => stop()); };
-  }, [fanEnabled]);
+  }, [fanEnabled, autoVault]);
   const interact = () => {
     if (hideTimer.current) clearTimeout(hideTimer.current);
   };
@@ -396,6 +409,13 @@ export default function App() {
     }
   }
   async function drop(files: Input[], action: DropAction) {
+    if (action === "vault") {
+      for (const file of files) {
+        if (file !== "clipboard" && "path" in file) await enqueue({ path: file.path }, file.name);
+      }
+      setPref("Vault");
+      return;
+    }
     if (
       action === "compress" ||
       !files.every((f) => f !== "clipboard" && isImageName(f.name))
@@ -445,6 +465,10 @@ export default function App() {
       caught(e);
     }
   };
+  async function browseVault() {
+    const selected = await open({ multiple: true });
+    if (selected) await paths(Array.isArray(selected) ? selected : [selected], "vault");
+  }
   const paste = async () => {
     interact();
     if (native) {
@@ -526,7 +550,8 @@ export default function App() {
         if (e.shiftKey) {
           setPref("");
           setShortcuts(false);
-        } else void browse();
+        } else if (st.preferences === "Vault") void browseVault().catch(caught);
+        else void browse();
       }
       if (
         native &&
@@ -670,6 +695,11 @@ export default function App() {
     if (!result) return;
     setActions(false);
     try {
+      if (kind === "vault") {
+        await enqueue({ result: result.id }, result.name);
+        setPref("Vault");
+        return;
+      }
       if (native) {
         const text = await invoke<string>("result_action", {
           id: result.id,
@@ -807,7 +837,8 @@ export default function App() {
         }}
       >
         {(fanOpen || foldingFan) && !showHandle && <ScreenshotFan shots={screenshots} german={s.language === "de"} dragging={draggedScreenshot}
-          folding={foldingFan} onFolded={() => setRetainFan(false)} onOpen={openScreenshot} onDrag={dragScreenshot} />}
+          folding={foldingFan} onFolded={() => setRetainFan(false)} onOpen={openScreenshot} onDrag={dragScreenshot}
+          onVault={vault.device ? id => { void shareScreenshot(id).then(() => setPref("Vault")).catch(caught); } : undefined} />}
         <motion.article
           className={"widget " + (preferences ? "settings-open" : "")}
           initial={off ? false : { opacity: 0, y: 10, scale: 0.985 }}
@@ -837,6 +868,10 @@ export default function App() {
           </button>}
           <header className="titlebar" data-tauri-drag-region={docked ? undefined : true}>
             <div className="header-actions">
+              {native && <Button variant="icon" title="Vault" aria-label="Vault" aria-pressed={preferences === "Vault"}
+                onClick={() => { setPref(preferences === "Vault" ? "" : "Vault"); setShortcuts(false); setModeMenu(false); setActions(false); }}>
+                <Archive />
+              </Button>}
               <Button
                 variant="icon"
                 aria-label={t("Keyboard shortcuts", "Tastenkürzel")}
@@ -900,7 +935,15 @@ export default function App() {
               e.target.value = "";
             }}
           />
-          {preferences ? (
+          {preferences === "Vault" ? (
+            <Vault state={vault} de={s.language === "de"} auto={s.vaultAuto} watch={s.watch}
+              onAuto={vaultAuto => set({ vaultAuto })} close={() => setPref("")} browse={browseVault}
+              onDrag={(id, image) => {
+                if (outgoingDrag.current) return;
+                outgoingDrag.current = true;
+                void invoke("vault_drag", { id, image }).catch(e => { finishScreenshotDrag(); caught(e); });
+              }} />
+          ) : preferences ? (
             <Preferences
               s={s}
               set={set}
@@ -961,6 +1004,7 @@ export default function App() {
                           [
                             "compress",
                             ...(dragKind === "image" ? ["resize", "convert"] : []),
+                            ...(vault.device ? ["vault"] : []),
                           ] as DropAction[]
                         ).map((kind) => {
                           const Icon =
@@ -968,7 +1012,7 @@ export default function App() {
                               ? ChevronsDownUp
                               : kind === "resize"
                                 ? Scaling
-                                : FileType2;
+                                : kind === "vault" ? Archive : FileType2;
                           return (
                             <div
                               key={kind}
@@ -983,7 +1027,7 @@ export default function App() {
                                     : t("Compress", "Komprimieren")
                                   : kind === "resize"
                                     ? t("Resize", "Größe ändern")
-                                    : t("Convert", "Format ändern")}
+                                    : kind === "vault" ? "Vault" : t("Convert", "Format ändern")}
                               </b>
                             </div>
                           );
@@ -1322,6 +1366,7 @@ export default function App() {
                 {native ? (
                   <>
                     {[
+                      ...(vault.device ? [[Archive, t("Add to vault", "In Vault legen"), "vault"]] : []),
                       [Copy, t("Copy file", "Datei kopieren"), "file"],
                       ...(isImageName(result.name)
                         ? [

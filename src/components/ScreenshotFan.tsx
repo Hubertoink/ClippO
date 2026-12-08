@@ -1,4 +1,4 @@
-import { useRef, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { linuxDesktop } from "../lib/types";
 
 export type Screenshot = { id: number; name: string; thumbnail: string };
@@ -42,17 +42,29 @@ function liftCard(card: HTMLElement, gripX: number, gripY: number): CardDragImag
   return { png: canvas.toDataURL("image/png").split(",")[1], x: Math.round(grip.x), y: Math.round(grip.y) };
 }
 
-export function ScreenshotFan({ shots, german, dragging, folding, onFolded, onOpen, onDrag }: {
+export function ScreenshotFan({ shots, german, dragging, folding, onFolded, onOpen, onDrag, onVault }: {
   shots: Screenshot[];
   german: boolean;
   dragging: number | null;
   folding: boolean;
   onFolded: () => void;
   onOpen: (id: number) => void;
+  onVault?: (id: number) => void;
   onDrag: (id: number, image: CardDragImage) => void;
 }) {
   const origin = useRef<{ x: number; y: number; gripX: number; gripY: number; pointer: number } | null>(null);
   const leftCount = Math.ceil(shots.length / 2);
+  const [menu, setMenu] = useState<{id: number; x: number; y: number}>();
+  const menuButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!menu) return;
+    menuButton.current?.focus();
+    const dismiss = (e: PointerEvent) => { if (!menuButton.current?.contains(e.target as Node)) setMenu(undefined); };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopImmediatePropagation(); setMenu(undefined); } };
+    window.addEventListener("pointerdown", dismiss);
+    window.addEventListener("keydown", key, true);
+    return () => { window.removeEventListener("pointerdown", dismiss); window.removeEventListener("keydown", key, true); };
+  }, [menu]);
   return (
     <aside className="screenshot-fan" inert={folding} style={{ "--gaps": Math.max(1, leftCount - 1) } as CSSProperties}
       aria-label={german ? "Letzte Screenshots" : "Recent screenshots"}
@@ -65,7 +77,15 @@ export function ScreenshotFan({ shots, german, dragging, folding, onFolded, onOp
             <button type="button" className="fan-card"
               data-lifted={dragging === shot.id || undefined}
               style={{ "--layer": layer } as CSSProperties}
-              title={shot.name + (german ? " · Klicken zum Öffnen, ziehen zum Einfügen" : " · Click to open, drag to insert")}
+              title={shot.name + (german ? " · Klicken zum Öffnen, ziehen zum Einfügen" : " · Click to open, drag to insert") +
+                (onVault ? (german ? " · Rechtsklick: In Vault legen" : " · Right-click: Add to vault") : "")}
+              onContextMenu={e => {
+                if (!onVault) return;
+                e.preventDefault();
+                const card = e.currentTarget.getBoundingClientRect();
+                setMenu({ id: shot.id, x: Math.max(4, Math.min(e.clientX || card.left, window.innerWidth - 128)),
+                  y: Math.min(e.clientY || card.top, window.innerHeight - 36) });
+              }}
               onPointerDown={e => {
                 if (!e.isPrimary || e.button !== 0) return;
                 e.preventDefault();
@@ -98,6 +118,10 @@ export function ScreenshotFan({ shots, german, dragging, folding, onFolded, onOp
           </div>
         );
       })}
+      {menu && onVault && !folding && <button className="fan-vault-menu" ref={menuButton}
+        style={{ left: menu.x, top: menu.y }} onClick={() => { onVault(menu.id); setMenu(undefined); }}>
+        {german ? "In Vault legen" : "Add to vault"}
+      </button>}
     </aside>
   );
 }
