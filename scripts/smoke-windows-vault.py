@@ -31,7 +31,8 @@ def profile(pw, exe, path):
     app = subprocess.Popen([exe], env=env)
     try:
         browser = pw.chromium.connect_over_cdp(connect_debugger(app, port))
-        page = browser.contexts[0].pages[0]
+        context = browser.contexts[0]
+        page = context.pages[0] if context.pages else context.wait_for_event("page", timeout=15000)
         page.wait_for_selector(".widget")
         page.evaluate("""() => {
             localStorage.setItem("clippo.preferences", JSON.stringify({language:"en",teardrop:false,watch:false,motion:"Off"}));
@@ -121,12 +122,19 @@ def exercise(exe, setup, folder):
                 page.add_style_tag(content=".vault-view { max-height: 170px; }")
                 # Only stub clipboard writes so the smoke test preserves the user's clipboard.
                 page.evaluate("""() => {
-                    const ipc = window.__TAURI_INTERNALS__;
-                    const invoke = ipc.invoke.bind(ipc);
-                    ipc.invoke = (cmd, args, ...rest) => {
-                        if (cmd === "result_action" && args.action === "file") return Promise.resolve("File copied");
-                        if (cmd === "result_action" && args.action === "copy") return Promise.resolve("Image copied");
-                        return invoke(cmd, args, ...rest);
+                    const fetch = window.fetch;
+                    window.testClipboardActions = [];
+                    window.fetch = (url, init) => {
+                        if (String(url).endsWith("/result_action")) {
+                            const {action} = JSON.parse(init.body);
+                            if (action === "file" || action === "copy") {
+                                window.testClipboardActions.push(action);
+                                return Promise.resolve(new Response(action === "file" ? "File copied" : "Image copied", {
+                                    headers: {"Tauri-Response": "ok", "Content-Type": "text/plain"}
+                                }));
+                            }
+                        }
+                        return fetch(url, init);
                     };
                 }""")
                 for file in [image, doc]:
@@ -140,6 +148,7 @@ def exercise(exe, setup, folder):
                     msg = row.get_by_role("status")
                     expect(msg).to_have_text("Image copied" if file == image else "File copied")
                     expect(msg).to_be_in_viewport(ratio=0.95)
+                    assert msg.evaluate("el => el.hasAttribute('data-below')") == (file == image)
                     assert page.locator(".vault-view").evaluate("panel => panel.scrollTop") > 0
                     expect(msg).to_be_hidden(timeout=3000)
                     row.get_by_role("button", name="Save to downloads").click(timeout=30000)
@@ -157,6 +166,7 @@ def exercise(exe, setup, folder):
                         observer.observe(el.parentElement, {childList:true});
                     })""")
                     assert 1200 <= remaining <= 3000, f"Unexpected toast lifetime: {remaining} ms"
+                assert page.evaluate("window.testClipboardActions") == ["copy", "file"]
                 expect(page.locator(".vault-file img")).to_have_count(2)
             with owner() as page:
                 page.get_by_role("button", name="Disconnect peer").click(timeout=20000)
