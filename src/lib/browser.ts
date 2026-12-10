@@ -149,10 +149,13 @@ export async function compressBrowser(
   };
 }
 export function download(r: ResultFile) {
-  const url = URL.createObjectURL(r.blob!);
+  downloadBlob(r.blob!, r.name);
+}
+export function downloadBlob(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = r.name;
+  a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }

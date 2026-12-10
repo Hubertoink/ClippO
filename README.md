@@ -17,7 +17,9 @@ Choose a package from [GitHub Releases](https://github.com/Hubertoink/ClippO/rel
 | Omarchy Quattro / Arch Linux, x86-64 | `*.pkg.tar.zst` | Run `sudo pacman -U ./clippo-0.11.2-1-x86_64.pkg.tar.zst` and open **ClippO** in the app launcher. |
 | Ubuntu 24.04 LTS, x86-64 | `*_amd64.deb` | In the download folder, run `sudo apt install ./ClippO_0.11.2_amd64.deb`. Open **ClippO** from the application menu. |
 
-Both Windows editions require the Microsoft Edge WebView2 Runtime. On Ubuntu, APT installs the runtime dependencies, including WebKitGTK, ImageMagick, qpdf and Ghostscript.
+The Windows widget installer and portable ZIP require the Microsoft Edge WebView2 Runtime. On Ubuntu, APT installs the runtime dependencies, including WebKitGTK, ImageMagick, qpdf and Ghostscript.
+
+**Windows x64 without WebView2** · Run `ClippO_0.11.2_windows-amd64-browser.exe` to open ClippO in your default browser. Keep its console open while using the app. This portable edition serves the embedded interface at `http://127.0.0.1:1420/` and needs no installation or admin rights. It supports local image and PDF compression and the Vault. The Vault also needs HTTPS access to `vault.dashbohub.de`. Choose **Vault → Pair PC** on the existing device, then **Vault → Join vault** in the browser. Use the same browser profile on subsequent launches to keep your pairing and pending uploads. The tray, automatic screenshot detection and WAV conversion are desktop widget features.
 
 ClippO starts in German on German-language systems and in English elsewhere. Choose **Preferences → General → Language → English** to switch immediately. In German, choose **Einstellungen → Allgemein → Sprache → English**. Your selection is saved for the next launch.
 
@@ -51,6 +53,7 @@ ClippO uses Rust, Tauri 2, React and TypeScript. Frontend development requires N
 | Command | Purpose |
 | --- | --- |
 | `npm run dev` | Start the browser preview. |
+| `.\scripts\package-browser.ps1` | Build the portable browser edition in `release/`. The build machine also needs Go for Windows x64. |
 | `npm run build` | Type-check and build the frontend. |
 | `npm run desktop` / `npm run desktop:build` | Run or package the Windows app with MSVC, Visual Studio C++ Build Tools and the Windows SDK. The script downloads checksum-verified Windows codecs. |
 | `npm run tauri -- dev` / `npm run tauri -- build --bundles deb` | Run or package the native Ubuntu app. Install the build dependencies listed in the [Linux workflow](.github/workflows/linux-package.yml). |

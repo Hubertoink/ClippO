@@ -1,6 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
+import { native } from "./types";
 
 const endpoint = "https://vault.dashbohub.de/v1/";
+export const vaultAvailable = native || location.origin === "http://127.0.0.1:1420" || location.origin === new URL(endpoint).origin;
+export const sessionChanges = !native && vaultAvailable ? new BroadcastChannel("clippo-vault-session") : undefined;
 const chunkSize = 1_000_000;
 const maxFile = 100_000_000;
 const encoder = new TextEncoder();
@@ -10,7 +13,7 @@ type Draft = Session & { fingerprint: string };
 export type VaultItem = { id: string; name: string; preview?: string; size: number; expires: number };
 type RemoteItem = { id: string; size: number; expires: number; meta: string };
 type Pending = { device: string; meta: string; bytes: Blob };
-type Source = { path: string } | { screenshot: number } | { result: string };
+type Source = { path: string } | { screenshot: number } | { result: string } | Blob;
 type StoreName = "settings" | "outbox";
 
 let connection: Promise<IDBDatabase> | undefined;
@@ -92,7 +95,14 @@ async function setSession(s: Session) {
   await record("settings", "readwrite", store => store.put(s, "session"));
   await record("settings", "readwrite", store => store.delete("draft"));
 }
-export async function connect(code: string, owner: boolean) {
+// Browser tabs share one device slot, including its pending pairing request.
+async function changeSession(operation: () => Promise<void>) {
+  return native ? operation() : navigator.locks.request("clippo-vault-session", operation);
+}
+export function connect(code: string, owner: boolean) {
+  return changeSession(() => pair(code, owner));
+}
+async function pair(code: string, owner: boolean) {
   if (await session()) throw Error("Already connected");
   const secret = owner ? code.trim() : code.trim().toUpperCase();
   if (owner ? !/^[\w-]{43}$/.test(secret) : !validPairingCode(secret)) throw Error("Invalid code");
@@ -111,6 +121,7 @@ export async function connect(code: string, owner: boolean) {
     await request("create", secret, "POST", { device: draft.device });
   }
   await setSession({ owner, key: draft.key, device: draft.device });
+  sessionChanges?.postMessage("changed");
 }
 export async function invite(s: Session) {
   for (;;) {
@@ -126,7 +137,11 @@ export async function invite(s: Session) {
   }
 }
 export async function revoke(s: Session) { await request("peer", s.device, "DELETE"); }
-export async function disconnect(s: Session) {
+export function disconnect(s: Session) {
+  return changeSession(() => removeDevice(s));
+}
+async function removeDevice(s: Session) {
+  if ((await session())?.device !== s.device) return;
   try { await request("device", s.device, "DELETE"); }
   catch (e) { if (!(e instanceof VaultError && e.status === 401)) throw e; }
   const db = await database();
@@ -138,6 +153,7 @@ export async function disconnect(s: Session) {
     tx.onabort = () => reject(tx.error);
   });
   downloads.clear();
+  sessionChanges?.postMessage("changed");
 }
 async function thumbnail(name: string, bytes: ArrayBuffer) {
   if (!/\.(png|jpe?g|webp|gif|bmp)$/i.test(name) || bytes.byteLength > 16_000_000) return;
@@ -155,13 +171,16 @@ export async function enqueue(source: Source, name: string) {
   const s = await session();
   if (!s) throw Error("Connect the vault first");
   const id = crypto.randomUUID().replaceAll("-", "");
-  const raw = await invoke<ArrayBuffer>("vault_read", { source });
-  if (raw.byteLength > maxFile) throw Error("File exceeds 100 MB");
+  if (source instanceof Blob && source.size > maxFile) throw Error("File must be at most 100 MB");
+  const raw = source instanceof Blob ? await source.arrayBuffer() : await invoke<ArrayBuffer>("vault_read", { source });
+  if (raw.byteLength > maxFile) throw Error("File must be at most 100 MB");
   const preview = await thumbnail(name, raw).catch(() => undefined);
   const meta = encode(await encrypt(s.key, id + ":meta", encoder.encode(JSON.stringify({ name, preview }))));
   const bytes = new Blob([await encrypt(s.key, id + ":file", raw)]);
-  if ((await session())?.device !== s.device) throw Error("Device disconnected");
-  await record("outbox", "readwrite", store => store.add({ device: s.device, bytes, meta }, id));
+  await changeSession(async () => {
+    if ((await session())?.device !== s.device) throw Error("Device disconnected");
+    await record("outbox", "readwrite", store => store.add({ device: s.device, bytes, meta }, id));
+  });
   window.dispatchEvent(new Event("vault-queued"));
   return id;
 }
@@ -173,7 +192,11 @@ export function discard(id: string) {
 }
 let uploading: Promise<void> | undefined;
 export function flush(s: Session) {
-  return uploading ??= upload(s).finally(() => { uploading = undefined; });
+  return uploading ??= uploadQueued(s).finally(() => { uploading = undefined; });
+}
+async function uploadQueued(s: Session) {
+  if (native) await upload(s);
+  else await navigator.locks.request("clippo-vault-upload", () => upload(s));
 }
 async function upload(s: Session) {
   for (const id of await queueIds()) {
@@ -207,11 +230,14 @@ export function materialize(s: Session, item: VaultItem) {
   if (Date.now() >= item.expires * 1000) throw Error("File expired");
   const existing = downloads.get(item.id);
   if (existing) return existing;
-  const task = download(s, item).catch(e => { downloads.delete(item.id); throw e; });
+  const task = downloadBytes(s, item)
+    .then(raw => invoke<string>("vault_receive", new Uint8Array(raw), { headers: { "x-clippo-name": encode(encoder.encode(item.name)) } }))
+    .catch(e => { downloads.delete(item.id); throw e; });
   downloads.set(item.id, task);
   return task;
 }
-async function download(s: Session, item: VaultItem) {
+export async function downloadBytes(s: Session, item: VaultItem) {
+  if (Date.now() >= item.expires * 1000) throw Error("File expired");
   const size = item.size + 28;
   const bytes = new Uint8Array(size);
   for (let offset = 0; offset < size; offset += chunkSize) {
@@ -220,6 +246,5 @@ async function download(s: Session, item: VaultItem) {
     if (chunk.byteLength !== Math.min(chunkSize, size - offset)) throw Error("Incomplete download");
     bytes.set(new Uint8Array(chunk), offset);
   }
-  const raw = await decrypt(s.key, item.id + ":file", bytes);
-  return invoke<string>("vault_receive", new Uint8Array(raw), { headers: { "x-clippo-name": encode(encoder.encode(item.name)) } });
+  return decrypt(s.key, item.id + ":file", bytes);
 }

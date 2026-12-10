@@ -6,6 +6,10 @@ Ein schwebendes Desktop-Widget für Bilder, Screenshots und PDFs. Mit **Strg + U
 
 ## Starten
 
+**Windows x64 ohne WebView2** · Starte `ClippO_0.11.2_windows-amd64-browser.exe` per Doppelklick. Die portable Datei öffnet ClippO im Standardbrowser und benötigt keine Installation oder Adminrechte. Lass das Starterfenster während der Nutzung offen. Die Oberfläche läuft lokal unter `http://127.0.0.1:1420/`. Der Vault benötigt HTTPS-Zugriff auf `vault.dashbohub.de`.
+
+Öffne am bereits eingerichteten PC **Vault → PC koppeln**. Wähle im Arbeitsbrowser **Vault → Vault beitreten** und gib den achtstelligen Code ein. Du kannst Dateien ablegen, herunterladen und Bilder oder PDFs lokal komprimieren. Verwende beim nächsten Start dasselbe Browserprofil. Darin liegen die Kopplung und ausstehende Uploads. Tray, automatische Screenshot-Erkennung und WAV-Konvertierung gehören zur Desktop-Ausgabe.
+
 Für Omarchy Quattro auf x86-64 lade das Arch-Paket aus den [GitHub-Releases](https://github.com/Hubertoink/ClippO/releases/latest) herunter und installiere es im Downloadordner mit `sudo pacman -U ./clippo-0.11.2-1-x86_64.pkg.tar.zst`.
 
 **Omarchy / Arch Linux (x86-64)** · Installiere `base-devel` und führe im ausgecheckten Repository `cd packaging/arch && makepkg -si` als normaler Benutzer aus. Führe danach einmal `clippo-omarchy-install` aus, um das native Omarchy-Leisten-Widget zu aktivieren. Es öffnet als verankertes Quickshell-Panel, übernimmt das aktive Omarchy-Design live und bleibt beim Workspace-Wechsel verfügbar. App-Launcher und `clippo panel` schalten dasselbe Panel um.
@@ -27,6 +31,7 @@ npm run desktop
 | --- | --- |
 | `npm run desktop:build` | Release-App und NSIS-Installer für den aktuellen Benutzer |
 | `npm run dev` | Lokale Browservorschau auf Port 1420 |
+| `.\scripts\package-browser.ps1` | Erstellt die portable Windows-x64-Browserausgabe in `release/`. Zum Bauen wird zusätzlich Go für Windows x64 benötigt. |
 | `npm run build` | TypeScript-Prüfung und Produktionsbuild des Frontends |
 | `powershell -ExecutionPolicy Bypass -File scripts/desktop.ps1 test` | Rust-Regressionstests für Dateiaustausch und wiederholtes Speichern |
 

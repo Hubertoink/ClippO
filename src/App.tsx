@@ -43,7 +43,7 @@ import { ResizeDimensions } from "./components/ResizeDimensions";
 import { UpdateNotice, useUpdateCheck } from "./components/UpdateNotice";
 import { Preferences } from "./components/Preferences";
 import { Vault, useVault } from "./components/Vault";
-import { enqueue } from "./lib/vault";
+import { enqueue, vaultAvailable } from "./lib/vault";
 import { ScreenshotFan, type Screenshot, type CardDragImage } from "./components/ScreenshotFan";
 import { followOmarchyTheme } from "./lib/omarchy";
 import {
@@ -411,7 +411,8 @@ export default function App() {
   async function drop(files: Input[], action: DropAction) {
     if (action === "vault") {
       for (const file of files) {
-        if (file !== "clipboard" && "path" in file) await enqueue({ path: file.path }, file.name);
+        if (file instanceof File) await enqueue(file, file.name);
+        else if (file !== "clipboard") await enqueue({ path: file.path }, file.name);
       }
       setPref("Vault");
       return;
@@ -466,6 +467,10 @@ export default function App() {
     }
   };
   async function browseVault() {
+    if (!native) {
+      input.current?.click();
+      return;
+    }
     const selected = await open({ multiple: true });
     if (selected) await paths(Array.isArray(selected) ? selected : [selected], "vault");
   }
@@ -568,7 +573,9 @@ export default function App() {
       const files = Array.from(e.clipboardData?.files || []);
       if (files.length) {
         e.preventDefault();
-        void eventRef.current.run(files);
+        if (eventRef.current.preferences === "Vault") {
+          void drop(files, "vault").catch(caught);
+        } else void eventRef.current.run(files);
       }
     };
     window.addEventListener("keydown", key);
@@ -696,7 +703,7 @@ export default function App() {
     setActions(false);
     try {
       if (kind === "vault") {
-        await enqueue({ result: result.id }, result.name);
+        await enqueue(result.blob ?? { result: result.id }, result.name);
         setPref("Vault");
         return;
       }
@@ -868,7 +875,7 @@ export default function App() {
           </button>}
           <header className="titlebar" data-tauri-drag-region={docked ? undefined : true}>
             <div className="header-actions">
-              {native && <Button variant="icon" title="Vault" aria-label="Vault" aria-pressed={preferences === "Vault"}
+              {vaultAvailable && <Button variant="icon" title="Vault" aria-label="Vault" aria-pressed={preferences === "Vault"}
                 onClick={() => { setPref(preferences === "Vault" ? "" : "Vault"); setShortcuts(false); setModeMenu(false); setActions(false); }}>
                 <Archive />
               </Button>}
@@ -929,14 +936,14 @@ export default function App() {
             type="file"
             multiple
             ref={input}
-            accept={extensions.map((e) => "." + e).join(",")}
+            accept={preferences === "Vault" ? undefined : extensions.map((e) => "." + e).join(",")}
             onChange={(e) => {
-              if (e.target.files) void run(Array.from(e.target.files));
+              if (e.target.files) void drop(Array.from(e.target.files), preferences === "Vault" ? "vault" : "compress").catch(caught);
               e.target.value = "";
             }}
           />
           {preferences === "Vault" ? (
-            <Vault state={vault} de={s.language === "de"} auto={s.vaultAuto} watch={s.watch}
+            <Vault key={vault.device?.device} state={vault} de={s.language === "de"} auto={s.vaultAuto} watch={s.watch}
               onAuto={vaultAuto => set({ vaultAuto })} close={() => setPref("")} browse={browseVault}
               onDrag={(id, image) => {
                 if (outgoingDrag.current) return;
@@ -1363,10 +1370,10 @@ export default function App() {
                     {t("Under 1 MB", "Unter 1 MB bringen")}
                   </button>
                 )}
+                {vault.device && <button onClick={() => action("vault")}><Archive />{t("Add to vault", "In Vault legen")}</button>}
                 {native ? (
                   <>
                     {[
-                      ...(vault.device ? [[Archive, t("Add to vault", "In Vault legen"), "vault"]] : []),
                       [Copy, t("Copy file", "Datei kopieren"), "file"],
                       ...(isImageName(result.name)
                         ? [

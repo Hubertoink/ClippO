@@ -32,7 +32,13 @@ export function useVault(open: boolean, de: boolean) {
   const [pending, setPending] = useState(0);
   const [status, setStatus] = useState("");
   const refreshSession = useCallback(async () => setDevice(await vault.session()), []);
-  useEffect(() => { if (native) void refreshSession().catch(e => setStatus(String(e))); }, [refreshSession]);
+  useEffect(() => {
+    if (!vault.vaultAvailable) return;
+    const refresh = () => { void refreshSession().catch(e => setStatus(String(e))); };
+    vault.sessionChanges?.addEventListener("message", refresh);
+    refresh();
+    return () => vault.sessionChanges?.removeEventListener("message", refresh);
+  }, [refreshSession]);
   useEffect(() => {
     setItems([]); setPaired(false); setStatus(""); setPending(0);
   }, [device]);
@@ -84,7 +90,7 @@ type Props = {
 };
 export function Vault({ state, de, auto, watch, onAuto, close, browse, onDrag }: Props) {
   const { device, items, paired, pending, status, refreshSession } = state;
-  const [mode, setMode] = useState<"join" | "create">("create");
+  const [mode, setMode] = useState<"join" | "create">(native ? "create" : "join");
   const [code, setCode] = useState("");
   const [invitation, setInvitation] = useState("");
   const [confirm, setConfirm] = useState<"peer" | "device">();
@@ -122,6 +128,13 @@ export function Vault({ state, de, auto, watch, onAuto, close, browse, onDrag }:
   }, [fileToast]);
   const receive = async (item: VaultItem, copy: boolean) => {
     if (!device) return;
+    if (!native) {
+      const bytes = await vault.downloadBytes(device, item);
+      const { downloadBlob } = await import("../lib/browser");
+      downloadBlob(new Blob([bytes], { type: "application/octet-stream" }), item.name);
+      setFileToast({ id: item.id, message: t("Download started", "Download gestartet"), shownAt: performance.now() });
+      return;
+    }
     const id = await vault.materialize(device, item);
     const action = copy ? /\.(png|jpe?g|gif|webp|bmp|heic|avif|tiff?)$/i.test(item.name) ? "copy" : "file" : "save-path";
     const text = await invoke<string>("result_action", { id, action, folder: "", language: de ? "de" : "en" });
@@ -163,9 +176,9 @@ export function Vault({ state, de, auto, watch, onAuto, close, browse, onDrag }:
           </div>}
           {item.preview ? <img src={item.preview} alt="" /> : <File aria-hidden />}
           <div className="vault-name"><b title={item.name}>{item.name}</b><small>{pretty(item.size)} · {t("until ", "bis ")}{new Date(item.expires * 1000).toLocaleString(de ? "de-DE" : "en", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</small></div>
-          <Button variant="icon" disabled={busy} title={t("Copy", "Kopieren")} aria-label={t("Copy", "Kopieren")} onClick={() => void perform(() => receive(item, true))}><Copy /></Button>
+          {native && <Button variant="icon" disabled={busy} title={t("Copy", "Kopieren")} aria-label={t("Copy", "Kopieren")} onClick={() => void perform(() => receive(item, true))}><Copy /></Button>}
           <Button variant="icon" disabled={busy} title={t("Save to downloads", "In Downloads speichern")} aria-label={t("Save to downloads", "In Downloads speichern")} onClick={() => void perform(() => receive(item, false))}><Download /></Button>
-          <Button variant="icon" title={t("Drag file out", "Datei herausziehen")} aria-label={t("Drag file out", "Datei herausziehen")}
+          {native && <Button variant="icon" title={t("Drag file out", "Datei herausziehen")} aria-label={t("Drag file out", "Datei herausziehen")}
             onPointerDown={e => { if (e.button !== 0) return; e.currentTarget.setPointerCapture(e.pointerId); held.current = { pointer: e.pointerId, x: e.clientX, y: e.clientY }; }}
             onPointerUp={() => { held.current = null; }} onLostPointerCapture={() => { held.current = null; }}
             onPointerMove={async e => {
@@ -182,12 +195,12 @@ export function Vault({ state, de, auto, watch, onAuto, close, browse, onDrag }:
                 ctx.fillStyle = "white"; ctx.font = "13px sans-serif"; ctx.fillText(item.name, 8, 21, 144);
                 onDrag(id, { png: canvas.toDataURL().split(",")[1], x: 8, y: 16 });
               } catch (e) { held.current = null; setFeedback(describe(e, de)); }
-            }}><GripVertical /></Button>
+            }}><GripVertical /></Button>}
         </div>)}
       </div>
-      <div className="pref-row"><span>{t("Auto-share detected screenshots", "Erkannte Screenshots automatisch teilen")}<small>{t("Screenshot folder and copied images", "Screenshot-Ordner und kopierte Bilder")}</small></span>
-        <Toggle label={t("Auto-share screenshots", "Screenshots automatisch teilen")} checked={auto} onChange={onAuto} /></div>
-      {auto && !watch && <small>{t("Enable screenshot detection in Preferences.", "Aktiviere die Screenshot-Erkennung in den Einstellungen.")}</small>}
+      {native && <div className="pref-row"><span>{t("Auto-share detected screenshots", "Erkannte Screenshots automatisch teilen")}<small>{t("Screenshot folder and copied images", "Screenshot-Ordner und kopierte Bilder")}</small></span>
+        <Toggle label={t("Auto-share screenshots", "Screenshots automatisch teilen")} checked={auto} onChange={onAuto} /></div>}
+      {native && auto && !watch && <small>{t("Enable screenshot detection in Preferences.", "Aktiviere die Screenshot-Erkennung in den Einstellungen.")}</small>}
       <div className="vault-tools">
         {device.owner && (paired || invitation) && <Button variant="ghost" disabled={busy} onClick={() => setConfirm("peer")}>{t("Disconnect peer", "Zweiten PC trennen")}</Button>}
         <Button variant="ghost" disabled={busy} onClick={() => setConfirm("device")}>{device.owner ? t("Delete vault", "Vault löschen") : t("Leave vault", "Vault verlassen")}</Button>
