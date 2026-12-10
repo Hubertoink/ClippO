@@ -7,11 +7,10 @@ $release = Join-Path $root 'release'
 $stage = Join-Path ([IO.Path]::GetTempPath()) ("clippo-browser-" + [guid]::NewGuid())
 Push-Location $root
 try {
-  npm.cmd run build -- --mode browser-portable
-  if ($LASTEXITCODE) { throw 'Browser build failed' }
   New-Item $stage -ItemType Directory | Out-Null
+  npm.cmd run build -- --mode browser-portable --outDir (Join-Path $stage 'dist')
+  if ($LASTEXITCODE) { throw 'Browser build failed' }
   Copy-Item -LiteralPath 'packaging/browser/main.go' -Destination $stage
-  Copy-Item -LiteralPath 'dist' -Destination $stage -Recurse
   $licenses = Join-Path $stage 'dist/licenses'
   Copy-Item -LiteralPath 'LICENSE' -Destination (Join-Path $licenses 'ClippO.txt')
   Copy-Item -LiteralPath (Join-Path (& $compiler env GOROOT) 'LICENSE') -Destination (Join-Path $licenses 'Go.txt')
@@ -22,7 +21,7 @@ try {
     if ((& $compiler env GOOS) -ne 'windows' -or (& $compiler env GOARCH) -ne 'amd64') {
       throw 'Set GOOS=windows and GOARCH=amd64 for this package'
     }
-    & $compiler build -trimpath '-ldflags=-s -w' -o $binary main.go
+    & $compiler build -trimpath '-ldflags=-s -w -H=windowsgui' -o $binary main.go
     if ($LASTEXITCODE) { throw 'Launcher build failed' }
     Write-Output $binary
   } finally { Pop-Location }

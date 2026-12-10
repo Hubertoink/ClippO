@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { ArrowLeft, Check, ChevronsDownUp, FolderOpen, X } from "lucide-react";
-import { open } from "@tauri-apps/plugin-dialog";
+import { chooseFiles } from "../lib/fileDialog";
 import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
 import type { useUpdateCheck } from "./UpdateNotice";
 import { linuxDesktop, native, pacmanBuild, type Settings } from "../lib/types";
@@ -173,7 +173,7 @@ export function Preferences({ s, set, close, initial, updateStatus, checkUpdates
                   <div className="folder">
                     <button
                       onClick={async () => {
-                        const p = await open({ directory: true });
+                        const p = await chooseFiles({ directory: true });
                         if (typeof p === "string") set({ folder: p });
                       }}
                     >

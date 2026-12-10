@@ -14,12 +14,12 @@ Choose a package from [GitHub Releases](https://github.com/Hubertoink/ClippO/rel
 | --- | --- | --- |
 | Windows x64 | `*-setup.exe` | Run the installer for your Windows account. |
 | Windows x64, portable | `*-portable.zip` | Extract the whole archive and run `clippo.exe` next to `resources`. |
-| Omarchy Quattro / Arch Linux, x86-64 | `*.pkg.tar.zst` | Run `sudo pacman -U ./clippo-0.11.2-1-x86_64.pkg.tar.zst` and open **ClippO** in the app launcher. |
-| Ubuntu 24.04 LTS, x86-64 | `*_amd64.deb` | In the download folder, run `sudo apt install ./ClippO_0.11.2_amd64.deb`. Open **ClippO** from the application menu. |
+| Omarchy Quattro / Arch Linux, x86-64 | [Arch package](https://github.com/Hubertoink/ClippO/releases/tag/v0.11.2) | Run `sudo pacman -U ./clippo-0.11.2-1-x86_64.pkg.tar.zst` and open **ClippO** in the app launcher. |
+| Ubuntu 24.04 LTS, x86-64 | `*_amd64.deb` | In the download folder, run `sudo apt install ./ClippO_0.11.3_amd64.deb`. Open **ClippO** from the application menu. |
 
 The Windows widget installer and portable ZIP require the Microsoft Edge WebView2 Runtime. On Ubuntu, APT installs the runtime dependencies, including WebKitGTK, ImageMagick, qpdf and Ghostscript.
 
-**Windows x64 without WebView2** · Run `ClippO_0.11.2_windows-amd64-browser.exe` to open ClippO in your default browser. Keep its console open while using the app. This portable edition serves the embedded interface at `http://127.0.0.1:1420/` and needs no installation or admin rights. It supports local image and PDF compression and the Vault. The Vault also needs HTTPS access to `vault.dashbohub.de`. Choose **Vault → Pair PC** on the existing device, then **Vault → Join vault** in the browser. Use the same browser profile on subsequent launches to keep your pairing and pending uploads. The tray, automatic screenshot detection and WAV conversion are desktop widget features.
+**Windows x64 without WebView2** · Run `ClippO_0.11.3_windows-amd64-browser.exe` to open ClippO in your default browser. The launcher runs without a console and exits eight seconds after the last ClippO tab closes. This portable edition serves the embedded interface at `http://127.0.0.1:1420/` and needs no installation or admin rights. It supports local image and PDF compression and the Vault. The Vault also needs HTTPS access to `vault.dashbohub.de`. Choose **Vault → Pair PC** on the existing device, then **Vault → Join vault** in the browser. Use the same browser profile on subsequent launches to keep your pairing and pending uploads. The tray, automatic screenshot detection and WAV conversion are desktop widget features.
 
 ClippO starts in German on German-language systems and in English elsewhere. Choose **Preferences → General → Language → English** to switch immediately. In German, choose **Einstellungen → Allgemein → Sprache → English**. Your selection is saved for the next launch.
 
@@ -30,6 +30,8 @@ Open **Vault** from the desktop widget. On the first PC, select **Create vault**
 Drop images or documents on the **Vault** target, right-click a screenshot in the fan and choose **Add to vault**, or share a processed result from **Quick actions**. The second PC can copy the file, save it to Downloads or drag it out using the grip. Automatic sharing of detected screenshots (including clipboard images on Windows) is opt-in. Pending transfers survive restarts. The relay holds end-to-end encrypted files for 24 hours after upload, up to 100 MB per file and 1 GB per vault.
 
 ## Use the widget
+
+Click another window to fold the open top-edge widget back into its teardrop, including from Preferences or the Vault.
 
 - Press **Ctrl + Shift + O** to show or hide ClippO. **Ctrl + O** opens a file picker. The tray menu can reopen or quit the app.
 - On Omarchy, click the ClippO bar icon to open its native panel. You can drop files directly on the bar icon or inside the open panel. The gear opens panel settings for the 1 MB target, metadata and save location; these preferences persist with the shell. The result is saved as a conflict-free `<name>-clippo.<ext>` beside the source. On other desktops, enable **Preferences → Appearance → Top-edge teardrop** to dock ClippO at the top center of the current screen.

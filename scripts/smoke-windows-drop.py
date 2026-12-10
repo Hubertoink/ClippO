@@ -144,6 +144,64 @@ def exercise_fan_click(page):
     assert len({c["id"] for c in commands}) == 1
 
 
+def exercise_outside_click(page, pid):
+    import tkinter as tk
+    user32 = ctypes.windll.user32
+    user32.WindowFromPoint.argtypes = [wintypes.POINT]
+    user32.WindowFromPoint.restype = wintypes.HWND
+    user32.GetAncestor.argtypes = [wintypes.HWND, wintypes.UINT]
+    user32.GetAncestor.restype = wintypes.HWND
+    original = wintypes.POINT()
+    user32.GetCursorPos(ctypes.byref(original))
+
+    def click(x, y, expected_pid):
+        root = user32.GetAncestor(user32.WindowFromPoint(wintypes.POINT(x, y)), 2)
+        owner = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(root, ctypes.byref(owner))
+        assert owner.value == expected_pid, "Only click the isolated test windows"
+        user32.SetCursorPos(x, y)
+        user32.mouse_event(2, 0, 0, 0, 0)
+        user32.mouse_event(4, 0, 0, 0, 0)
+
+    fixture = tk.Tk()
+    try:
+        fixture.title("ClippO outside-click test")
+        fixture.geometry("180x80+10+470")
+        fixture.attributes("-topmost", True)
+        fixture.update()
+        handle = page.get_by_role("button", name="Open ClippO", exact=True)
+        for motion in ("Full", "Off"):
+            page.evaluate("""motion => {
+                const s = JSON.parse(localStorage.getItem('clippo.preferences'));
+                localStorage.setItem('clippo.preferences', JSON.stringify({...s, motion}));
+            }""", motion)
+            page.reload()
+            handle.click()
+            page.get_by_role("button", name="Preferences", exact=True).click()
+            heading = page.get_by_role("heading", name="Preferences")
+            expect(heading).to_be_visible()
+            x, y = heading.evaluate("""el => {
+                const r = el.getBoundingClientRect();
+                return [Math.round(screenX + r.x + r.width/2), Math.round(screenY + r.y + r.height/2)];
+            }""")
+            click(x, y, pid)
+            expect(heading).to_be_visible()
+            page.evaluate("""() => {
+                window.foldPlayed = false;
+                document.addEventListener('animationstart', e => {
+                    if (e.animationName === 'panel-to-teardrop') window.foldPlayed = true;
+                });
+            }""")
+            click(fixture.winfo_rootx() + 40, fixture.winfo_rooty() + 40, os.getpid())
+            fixture.update()
+            expect(handle).to_be_visible()
+            expect(page.locator(".widget")).to_have_css("width", "64px")
+            assert page.evaluate("window.foldPlayed") == (motion != "Off" and not page.evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches"))
+    finally:
+        fixture.destroy()
+        user32.SetCursorPos(original.x, original.y)
+
+
 def exercise_preferences_transition(page):
     handle = page.get_by_role("button", name="Open ClippO", exact=True)
     for motion in ("Full", "Off"):
@@ -222,6 +280,7 @@ def exercise(page, folder, playwright, pid):
     expect(page.locator(".widget")).to_have_css("width", "64px")
     exercise_fullscreen(playwright, pid)
     exercise_preferences_transition(page)
+    exercise_outside_click(page, pid)
     # Send the folder watcher's event with a real PNG and exercise the native encoder.
     page.evaluate("""() => {
         const settings = JSON.parse(localStorage.getItem('clippo.preferences'));

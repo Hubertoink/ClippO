@@ -6,17 +6,17 @@ Ein schwebendes Desktop-Widget für Bilder, Screenshots und PDFs. Mit **Strg + U
 
 ## Starten
 
-**Windows x64 ohne WebView2** · Starte `ClippO_0.11.2_windows-amd64-browser.exe` per Doppelklick. Die portable Datei öffnet ClippO im Standardbrowser und benötigt keine Installation oder Adminrechte. Lass das Starterfenster während der Nutzung offen. Die Oberfläche läuft lokal unter `http://127.0.0.1:1420/`. Der Vault benötigt HTTPS-Zugriff auf `vault.dashbohub.de`.
+**Windows x64 ohne WebView2** · Starte `ClippO_0.11.3_windows-amd64-browser.exe` per Doppelklick. Die portable Datei öffnet ClippO im Standardbrowser und benötigt keine Installation oder Adminrechte. Der Starter läuft ohne Terminalfenster und beendet sich acht Sekunden nach dem Schließen des letzten ClippO-Tabs. Die Oberfläche läuft lokal unter `http://127.0.0.1:1420/`. Der Vault benötigt HTTPS-Zugriff auf `vault.dashbohub.de`.
 
 Öffne am bereits eingerichteten PC **Vault → PC koppeln**. Wähle im Arbeitsbrowser **Vault → Vault beitreten** und gib den achtstelligen Code ein. Du kannst Dateien ablegen, herunterladen und Bilder oder PDFs lokal komprimieren. Verwende beim nächsten Start dasselbe Browserprofil. Darin liegen die Kopplung und ausstehende Uploads. Tray, automatische Screenshot-Erkennung und WAV-Konvertierung gehören zur Desktop-Ausgabe.
 
-Für Omarchy Quattro auf x86-64 lade das Arch-Paket aus den [GitHub-Releases](https://github.com/Hubertoink/ClippO/releases/latest) herunter und installiere es im Downloadordner mit `sudo pacman -U ./clippo-0.11.2-1-x86_64.pkg.tar.zst`.
+Für Omarchy Quattro auf x86-64 lade das Arch-Paket aus den [GitHub-Releases](https://github.com/Hubertoink/ClippO/releases/tag/v0.11.2) herunter und installiere es im Downloadordner mit `sudo pacman -U ./clippo-0.11.2-1-x86_64.pkg.tar.zst`.
 
 **Omarchy / Arch Linux (x86-64)** · Installiere `base-devel` und führe im ausgecheckten Repository `cd packaging/arch && makepkg -si` als normaler Benutzer aus. Führe danach einmal `clippo-omarchy-install` aus, um das native Omarchy-Leisten-Widget zu aktivieren. Es öffnet als verankertes Quickshell-Panel, übernimmt das aktive Omarchy-Design live und bleibt beim Workspace-Wechsel verfügbar. App-Launcher und `clippo panel` schalten dasselbe Panel um.
 
 Die Sprache folgt beim ersten Start der Systemsprache. Unter **Einstellungen → Allgemein → Sprache** kannst du zwischen Deutsch und Englisch wechseln.
 
-Für Ubuntu 24.04 auf x86-64 lade die Datei `ClippO_0.11.2_amd64.deb` aus den [GitHub-Releases](https://github.com/Hubertoink/ClippO/releases/latest) herunter. Führe im Downloadordner `sudo apt install ./ClippO_0.11.2_amd64.deb` aus und starte ClippO über das Anwendungsmenü. Das Paket nutzt ImageMagick, qpdf und Ghostscript aus den Ubuntu-Paketquellen. **Strg + V** verarbeitet ein kopiertes Bild oder eine Datei. Die Ordnererkennung überwacht den Unterordner `Screenshots` im Bilderverzeichnis. Die automatische Zwischenablageerkennung und die Outlook-/Teams-Aktionen stehen unter Windows bereit. Tastenkürzel und Fensterpositionierung hängen unter Linux von der Desktop-Sitzung ab.
+Für Ubuntu 24.04 auf x86-64 lade die Datei `ClippO_0.11.3_amd64.deb` aus den [GitHub-Releases](https://github.com/Hubertoink/ClippO/releases/latest) herunter. Führe im Downloadordner `sudo apt install ./ClippO_0.11.3_amd64.deb` aus und starte ClippO über das Anwendungsmenü. Das Paket nutzt ImageMagick, qpdf und Ghostscript aus den Ubuntu-Paketquellen. **Strg + V** verarbeitet ein kopiertes Bild oder eine Datei. Die Ordnererkennung überwacht den Unterordner `Screenshots` im Bilderverzeichnis. Die automatische Zwischenablageerkennung und die Outlook-/Teams-Aktionen stehen unter Windows bereit. Tastenkürzel und Fensterpositionierung hängen unter Linux von der Desktop-Sitzung ab.
 
 Den Windows-x64-Installer findest du unter [GitHub Releases](https://github.com/Hubertoink/ClippO/releases/latest). Ab Version 0.3.2 enthält das Setup kein WebView2-Installationspaket und installiert die Laufzeit nicht nach. Die Microsoft WebView2 Runtime muss bereits auf dem Rechner vorhanden sein; das gilt auch für die portable ZIP. Ein neuer Release-Build schreibt den Installer nach `src-tauri/target/release/bundle/nsis/`. Das Widget erscheint am Bildschirmrand. Schließen oder die Minus-Schaltfläche blendet es aus. Über das Tray-Symbol lässt es sich wieder öffnen oder vollständig beenden.
 
@@ -44,6 +44,8 @@ Ziehe Bilder oder Dokumente auf das Drop-Ziel **Vault** oder direkt in den geöf
 Auf dem anderen PC kannst du Dateien in den Downloadordner speichern, kopieren oder am Griff herausziehen. Der Vault nimmt Dateien bis 100 MB und insgesamt 1 GB auf. Neue Dateien bleiben zunächst verschlüsselt in der lokalen Warteschlange. Nach erfolgreicher Übertragung sind sie 24 Stunden abrufbar. Die offene Ansicht aktualisiert sich alle sechs Sekunden. Gespeicherte Kopien bleiben auf dem jeweiligen PC. **Zweiten PC trennen** widerruft dessen Serverzugriff und aktive Einladungen.
 
 ## Bedienung
+
+Ein Klick in ein anderes Fenster klappt das geöffnete Widget zum Tropfen am Bildschirmrand ein, auch aus den Einstellungen oder dem Vault.
 
 - **Sparanzeige im Tropfen.** Bei automatischer Zwischenablage-Komprimierung zeigt der eingeklappte Tropfen die Ersparnis für 2,2 Sekunden. Bei manueller Erkennung startet ein Klick auf „Komprimieren?“ die Verarbeitung. Ein Klick auf die Prozentanzeige öffnet das Ergebnis.
 - **Screenshot-Fächer.** Beim Öffnen zeigt der Tropfen bis zu sechs Screenshots aus der laufenden Sitzung. Der neueste Screenshot steht ganz links. Fahre über ein Bild, um es zu vergrößern. Per Klick öffnest du es im Standard-Bildbetrachter. Du kannst es auch als PNG in Originalauflösung in ein Dokument oder einen Ordner ziehen. Unter **Einstellungen → Darstellung → Screenshot-Fächer im Tropfen** kannst du den standardmäßig aktiven Fächer ausschalten. Dabei wird sein Verlauf geleert.

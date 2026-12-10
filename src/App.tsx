@@ -37,7 +37,7 @@ import {
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
-import { open } from "@tauri-apps/plugin-dialog";
+import { chooseFiles, fileDialogOpen } from "./lib/fileDialog";
 import { Button } from "./components/ui";
 import { ResizeDimensions } from "./components/ResizeDimensions";
 import { UpdateNotice, useUpdateCheck } from "./components/UpdateNotice";
@@ -154,7 +154,8 @@ export default function App() {
   const updates = useUpdateCheck(native && !pacmanBuild);
   const updateVisible = !!updates.update;
   const [dockOpen, setDockOpen] = useState(false);
-  const openDock = () => setDockOpen(true);
+  const [foldingPanel, setFoldingPanel] = useState(false);
+  const openDock = () => { setFoldingPanel(false); setDockOpen(true); };
   const [quietJob, setQuietJob] = useState(false);
   const [captureResult, setCaptureResult] = useState<ResultFile | null>(null);
   const docked = native && s.teardrop;
@@ -167,7 +168,7 @@ export default function App() {
   const osReduced = useReducedMotion(),
     off = !!osReduced || s.motion === "Off";
   const handleSized = useSyncExternalStore(subscribeHandleViewport, isHandleViewport);
-  const fanOpen = fanEnabled && dockOpen && !preferences && !shortcuts && !edit && screenshots.length > 0;
+  const fanOpen = fanEnabled && dockOpen && !foldingPanel && !preferences && !shortcuts && !edit && screenshots.length > 0;
   const [retainFan, setRetainFan] = useState(false);
   const foldingFan = retainFan && !fanOpen && fanEnabled && !off && !handleSized && screenshots.length > 0;
   // Keep the expanded window anchored while navigating. Moving a transparent
@@ -183,9 +184,12 @@ export default function App() {
   }, [fanOpen, foldingFan, off, handleSized]);
   const leaveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const clearLeave = () => clearTimeout(leaveTimer.current);
-  const collapse = () => {
+  const finishCollapse = () => {
     clearLeave();
+    setFoldingPanel(false);
+    setRetainFan(false);
     setDockOpen(false);
+    if (locked.current) setQuietJob(true);
     setDrag(false);
     setPref("");
     setShortcuts(false);
@@ -194,6 +198,14 @@ export default function App() {
     setModeMenu(false);
     setActions(false);
     setEdit(null);
+  };
+  const collapse = () => {
+    if (!docked || collapsed) return;
+    if (off || handleSized) finishCollapse();
+    else setFoldingPanel(true);
+  };
+  const dismissOutside = () => {
+    if (!outgoingDrag.current && !drag && !fileDialogOpen() && !installing.current) collapse();
   };
   const installing = useRef(false);
   const [percent, setPercent] = useState(50);
@@ -208,7 +220,7 @@ export default function App() {
     modeBox = useRef<HTMLDivElement>(null);
   const t = (en: string, de: string) => (s.language === "de" ? de : en);
   const set = (v: Partial<Settings>) => {
-    if (v.teardrop !== undefined) setDockOpen(false);
+    if (v.teardrop !== undefined) { setFoldingPanel(false); setDockOpen(false); }
     setSettings((old) => ({ ...old, ...v }));
   };
   const [noticePath, setNoticePath] = useState<string>();
@@ -454,7 +466,7 @@ export default function App() {
     interact();
     try {
       if (native) {
-        const p = await open({
+        const p = await chooseFiles({
           multiple: true,
           filters: [
             { name: t("Images, PDFs and WAV audio", "Bilder, PDFs und WAV-Audio"), extensions },
@@ -471,7 +483,7 @@ export default function App() {
       input.current?.click();
       return;
     }
-    const selected = await open({ multiple: true });
+    const selected = await chooseFiles({ multiple: true });
     if (selected) await paths(Array.isArray(selected) ? selected : [selected], "vault");
   }
   const paste = async () => {
@@ -511,6 +523,7 @@ export default function App() {
     }
   };
   const eventRef = useRef({
+    dismissOutside,
     paths,
     collapse,
     run,
@@ -524,6 +537,7 @@ export default function App() {
     edit,
   });
   eventRef.current = {
+    dismissOutside,
     paths,
     collapse,
     run,
@@ -581,6 +595,9 @@ export default function App() {
     window.addEventListener("keydown", key);
     window.addEventListener("paste", onPaste);
     if (native) {
+      clean.push(getCurrentWebviewWindow().onFocusChanged(({ payload: focused }) => {
+        if (!focused) eventRef.current.dismissOutside();
+      }));
       clean.push(listen("screenshot-drag-ended", finishScreenshotDrag));
       if (windowsDrop) {
         clean.push(
@@ -787,8 +804,10 @@ export default function App() {
           (docked ? (showHandle ? "dock-resting" : "dock-expanded") : "") +
           (layoutFanCount && !showHandle ? " has-screenshot-fan" : "") +
           (foldingFan ? " folding-fan" : "") +
+          (foldingPanel ? " folding-panel" : "") +
           (s.motion === "Subtle" ? " subtle-motion" : "")
         }
+        onPointerDown={e => { if (e.target === e.currentTarget) dismissOutside(); }}
         onDragEnter={(e) => {
           if (outgoingDrag.current) return;
           if ((native && !windowsDrop) || !e.dataTransfer.types.includes("Files")) return;
@@ -847,6 +866,9 @@ export default function App() {
           folding={foldingFan} onFolded={() => setRetainFan(false)} onOpen={openScreenshot} onDrag={dragScreenshot}
           onVault={vault.device ? id => { void shareScreenshot(id).then(() => setPref("Vault")).catch(caught); } : undefined} />}
         <motion.article
+          onAnimationEnd={e => {
+            if (foldingPanel && e.target === e.currentTarget && e.animationName === "panel-to-teardrop") finishCollapse();
+          }}
           className={"widget " + (preferences ? "settings-open" : "")}
           initial={off ? false : { opacity: 0, y: 10, scale: 0.985 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}

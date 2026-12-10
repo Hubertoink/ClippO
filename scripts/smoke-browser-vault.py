@@ -102,6 +102,8 @@ def exercise(launcher, widget, folder):
                     peer.get_by_role("button", name="Quick actions").click(timeout=30000)
                     peer.get_by_role("button", name="Add to vault").click()
                     expect(owner.locator(".vault-file").filter(has_text="clippo-clippo.png")).to_be_visible(timeout=30000)
+                    ctx.close()
+                    assert app.wait(timeout=20) == 0, "Launcher must exit after its last tab closes"
         finally:
             app.terminate()
             app.wait(timeout=10)
